@@ -39,7 +39,7 @@ else()
   target_link_libraries(gbox_headless PRIVATE Vulkan::Vulkan ZLIB::ZLIB Threads::Threads)
   # 画面なしで世界だけを進める道具
   file(GLOB SIM_SRC CONFIGURE_DEPENDS game/sim/*.cpp game/world/*.cpp)
-  add_executable(gbox_sim ${SIM_SRC} engine/core/base.cpp engine/core/jobs.cpp engine/core/bytes.cpp platform/headless/simtest.cpp)
+  add_executable(gbox_sim ${SIM_SRC} engine/core/base.cpp engine/core/jobs.cpp engine/core/bytes.cpp platform/headless/simtest.cpp platform/headless/powtest.cpp)
   target_include_directories(gbox_sim PRIVATE ${CMAKE_SOURCE_DIR})
   target_compile_options(gbox_sim PRIVATE -O2 -g1 -march=x86-64-v3)
   target_link_libraries(gbox_sim PRIVATE ZLIB::ZLIB Threads::Threads)

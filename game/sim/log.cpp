@@ -167,7 +167,7 @@ std::string History::text(const LogRec& r) const {
         case LK_CULTURE: return na + "に「" + a + "」が生まれた";
         case LK_FAITH: return c + "で「" + a + "」の信仰が始まった";
         case LK_SECT: return c + "で「" + b + "」から「" + a + "」が分かれた";
-        case LK_LEARN: { static const char* const H[] = {"と出会い", "との交易から", "へ学びに行き", "の技をひそかに写し", "の街をおさめ", "の遺跡から"}; return na + "の" + c + "が" + (nb.empty() ? "昔の人々" : nb) + H[clamp(v / 100, 0, 5)] + lv(v % 100) + "を学びはじめた"; }
+        case LK_LEARN: { static const char* const H[] = {"と出会い", "との交易から", "へ学びに行き", "の技をひそかに写し", "の街をおさめ", "の遺跡から"}; if (v / 100 == 6) return na + "の" + c + "が、神の授けた武器を調べて" + lv(v % 100) + "を学びはじめた"; return na + "の" + c + "が" + (nb.empty() ? "昔の人々" : nb) + H[clamp(v / 100, 0, 5)] + lv(v % 100) + "を学びはじめた"; }
         case LK_LOST: return c + "で" + lv(v) + "の技術を知る人がいなくなった";
         case LK_TRADE: return na + "と" + nb + "の間で交易が始まった";
         case LK_STATION: return c + "に" + FAC_DEF[F_STATION].name[clamp(v, 0, ERAS - 1)] + "ができた";

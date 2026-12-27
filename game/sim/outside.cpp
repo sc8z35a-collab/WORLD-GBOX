@@ -9,32 +9,35 @@ using art::Prop;
 constexpr int OUT_MAX = 10000;       // 世界で同時に外にいる人の上限
 
 f32 Sim::night() const { return smoothstep(.27f, .42f, std::fabs(dayF() - .5f)); }
-bool Sim::passable(int, int x, int y) const { return w.in(x, y) && w.land(w.at(x, y)); }
+bool Sim::passable(int i, int x, int y) const {
+    if (!w.in(x, y)) return false; const int t = w.at(x, y); if (w.land(t)) return true; if (i < 0 || !(P[(size_t)i].flags & PF_GIFT)) return false;
+    const Person& p = P[(size_t)i]; return power(p, 0) || (power(p, 1) && w.water(t)) || (power(p, 6) && !w.water(t) && !(w.flags[(size_t)t] & TF_LAVA));   // 空を飛ぶ, 水中で息をする, 地中を進む
+}
 
 void Sim::goOut(int i, vec2 at) {
     Person& p = P[(size_t)i]; if (p.at >= 0) p.last = (u16)(p.at + 1);
-    p.at = -1; p.pos = p.prev = at; stop(p); if (!(p.flags & PF_OUT)) { p.flags |= PF_OUT; out_.push_back(i); }
+    p.at = -1; p.pos = p.prev = at; p.stun = 0; stop(p); if (!(p.flags & PF_OUT)) { p.flags |= PF_OUT; out_.push_back(i); }
 }
 void Sim::goIn(int i, int b) {
-    Person& p = P[(size_t)i]; const bool look = p.act >= (u8)Act::Farm && p.act <= (u8)Act::Study; stop(p); p.at = b; p.act = (u8)Act::Inside; p.phase = 0; p.veh = 0; p.carry = 0; p.tries = 0; p.target = -1;
+    Person& p = P[(size_t)i]; const bool look = p.act >= (u8)Act::Farm && p.act <= (u8)Act::Study; stop(p); p.at = b; p.act = (u8)Act::Inside; p.phase = 0; p.veh = 0; p.carry = 0; p.tries = 0; p.target = -1; p.stun = 0;
     p.flags &= (u16)~(PF_SWIM | PF_TRAVEL | PF_BURN | PF_ABOARD | PF_MILITIA); p.pos = p.prev = B[(size_t)b].door(); if (look) refreshLook(i);
 }
 
 // ------------------------------------------------------------ 歩く
 f32 Sim::speedOf(int i) const {
-    const Person& p = P[(size_t)i]; const PersonX& x = X[(size_t)i]; if (p.flags & PF_GIFT) if (status(p, ST_SLEEP)) return 0;
+    const Person& p = P[(size_t)i]; const PersonX& x = X[(size_t)i]; const Gift* g = p.flags & PF_GIFT ? gift(p.uid) : nullptr; if (g && on(*g, ST_SLEEP)) return 0; const u32 pw = g ? g->powers : 0u;
     f32 s = (.150f + (f32)x.stat[S_DEX] * .0032f) * raceDef(p.race).speed * (f32)x.mod[M_SPEED] / 256.f;
     if (!p.adult()) s *= .92f; if (p.flags & (PF_SICK | PF_OLD)) s *= .75f; if (p.hunger >= 3) s *= .8f; if (p.nation >= 0) s *= 1.f + N[(size_t)p.nation].fx[FX_SPEED] * .12f;
     if (p.veh) s = .19f * vehDef(p.veh - 1).speed;
     if (p.act == (u8)Act::Flee) s *= 1.35f;
     const int t = w.clampAt((int)p.pos.x, (int)p.pos.y); const size_t z = (size_t)t; const bool fly = p.veh && p.veh - 1 >= (int)Vehicle::Airship, boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine;
-    if (fly || boat) return s;
-    if (w.flags[z] & TF_ROAD) s *= 1.35f; else if (w.water(t)) s *= p.race == (u8)Race::Nerea ? .95f : .5f; else if (w.height[z] >= H_HILL) s *= .72f;
+    if (fly || boat) return s; if (g && on(*g, ST_CHEER)) s *= 1.12f; if (pw & 1) return s * 1.25f;
+    if (w.flags[z] & TF_ROAD) s *= 1.35f; else if (w.water(t)) s *= p.race == (u8)Race::Nerea || (pw & 2) ? .95f : .5f; else if (w.height[z] >= H_HILL && !(pw & 64)) s *= .72f;
     return s;
 }
 void Sim::movePerson(int i) {
-    Person& p = P[(size_t)i]; p.prev = p.pos; if (!(p.flags & PF_ALIVE) || p.at >= 0 || p.pathI >= p.pathN || (p.flags & PF_ABOARD)) return;
-    f32 s = speedOf(i); const u32 h = p.uid * 2654435761u; const vec2 lane{(f32)(h >> 28) * .032f + .26f, (f32)((h >> 24) & 15) * .032f + .26f}; p.anim++;   // 人ごとに少しずれた列を歩く
+    Person& p = P[(size_t)i]; p.prev = p.pos; if (!(p.flags & PF_ALIVE) || p.at >= 0) return; if (p.stun) { p.stun--; return; } if (p.pathI >= p.pathN || (p.flags & PF_ABOARD)) return;
+    f32 s = speedOf(i); if (s <= 0) return; const u32 h = p.uid * 2654435761u; const vec2 lane{(f32)(h >> 28) * .032f + .26f, (f32)((h >> 24) & 15) * .032f + .26f}; p.anim++;   // 人ごとに少しずれた列を歩く
     for (int g = 0; g < 4 && p.pathI < p.pathN; g++) {
         vec2 d = vec2{(f32)p.px[p.pathI], (f32)p.py[p.pathI]} + lane - p.pos; f32 l = length(d);
         if (l <= s) { p.pos += d; s -= l; p.pathI++; continue; }
@@ -47,7 +50,7 @@ bool Sim::go(int i, vec2 to, bool) {
     Person& p = P[(size_t)i]; road_ = false; stop(p); to = {clamp(to.x, .5f, (f32)w.w - .5f), clamp(to.y, .5f, (f32)w.h - .5f)}; p.gx = (u16)to.x; p.gy = (u16)to.y; p.phase = 0;
     if (dist2(p.pos, to) < .8f) return true;
     auto put = [&](vec2 v) { p.px[p.pathN] = (u16)v.x; p.py[p.pathN] = (u16)v.y; p.pathN++; };
-    const bool boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine; if (p.veh && p.veh - 1 >= (int)Vehicle::Airship) { put(to); return true; }
+    const bool boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine; if ((p.veh && p.veh - 1 >= (int)Vehicle::Airship) || power(p, 0)) { put(to); return true; }
     const f32 d2 = dist2(p.pos, to);
     if (!boat) {
         if (p.city >= 0 && d2 > 45 && C[(size_t)p.city].level >= 2) {   // 街の中では道に沿って歩く
@@ -61,7 +64,7 @@ bool Sim::go(int i, vec2 to, bool) {
             }
         }
         if (d2 < 3600 && paths->clear(p.pos, to)) { put(to); return true; }
-        if (!sameLand(p.pos, to)) return false;
+        if (!sameLand(p.pos, to)) { if ((p.flags & PF_GIFT) && (power(p, 1) || power(p, 6)) && passable(i, (int)to.x, (int)to.y)) { put(to); return true; } return false; }   // 海の中や地中は、まっすぐ進む
     }
     req_.push_back(i); return true;
 }
@@ -304,17 +307,17 @@ void Sim::dangerPass() {                     // 16 tick ごと。敵や魔物の
     for (auto& a : A) if (a.alive()) { const BeastDef& d = beastDef(a.kind); if ((d.flags & BF_MONSTER) && !(d.flags & BF_GENTLE)) mark(a.pos); }
     for (size_t k = 0; k < out_.size(); k++) {
         const int i = out_[k]; Person& p = P[(size_t)i]; if (!p.alive() || p.at >= 0 || (p.flags & PF_ABOARD)) continue;
-        const int t = w.clampAt((int)p.pos.x, (int)p.pos.y); const bool boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine, fly = p.veh && p.veh - 1 >= (int)Vehicle::Airship;
+        const int t = w.clampAt((int)p.pos.x, (int)p.pos.y); const bool boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine, fly = (p.veh && p.veh - 1 >= (int)Vehicle::Airship) || power(p, 0);
         if (!fly && !boat) {                  // 溶岩・火・深い水・寒さ
             if (w.flags[(size_t)t] & TF_LAVA) { damage(i, 60, CA_FIRE); if (!p.alive()) continue; } else if (w.fire[(size_t)t]) {      // 火の中にいたら、まず火のない所へ
                 damage(i, 9.f, CA_FIRE); if (!p.alive()) continue;
                 if (p.act != (u8)Act::Possessed) for (int g = 0; g < 10; g++) { const vec2 to = p.pos + vec2{rng.range(-6, 6), rng.range(-6, 6)}; const int q = w.clampAt((int)to.x, (int)to.y); if (w.fire[(size_t)q] || !passable(i, q % w.w, q / w.w)) continue; stop(p); p.act = (u8)Act::Flee; p.phase = 1; p.timer = 10; X[(size_t)i].why = W_DANGER; p.goal = -1; go(i, to); break; }
             }
-            if (w.deep(t)) { p.flags |= PF_SWIM; if (p.race != (u8)Race::Nerea) { damage(i, (f32)p.hpMax * .03f, CA_WATER); if (!p.alive()) continue; } if (p.pathI >= p.pathN && p.act != (u8)Act::March) { ivec2 s = shoreNear(p.pos, 26, true); if (s.x >= 0) { p.px[0] = (u16)s.x; p.py[0] = (u16)s.y; p.pathN = 1; p.pathI = 0; p.gx = p.px[0]; p.gy = p.py[0]; p.phase = 0; p.act = (u8)Act::Flee; } } } else p.flags &= (u16)~PF_SWIM;
+            if (w.deep(t)) { p.flags |= PF_SWIM; if (p.race != (u8)Race::Nerea && !power(p, 1)) { damage(i, (f32)p.hpMax * .03f, CA_WATER); if (!p.alive()) continue; } if (p.pathI >= p.pathN && p.act != (u8)Act::March) { ivec2 s = shoreNear(p.pos, 26, true); if (s.x >= 0) { p.px[0] = (u16)s.x; p.py[0] = (u16)s.y; p.pathN = 1; p.pathI = 0; p.gx = p.px[0]; p.gy = p.py[0]; p.phase = 0; p.act = (u8)Act::Flee; } } } else p.flags &= (u16)~PF_SWIM;
             if (p.act == (u8)Act::Rest && p.home < 0 && add(i, M_COLD) <= 0 && coldNow((int)p.pos.x, (int)p.pos.y) > .93f && rng.chance(.1f)) { damage(i, (f32)p.hpMax * .08f, CA_COLD); if (!p.alive()) continue; }
         }
         if (!danger_[(size_t)(((int)p.pos.y >> 5) * w.cw + ((int)p.pos.x >> 5))] || p.act == (u8)Act::Fight || p.act == (u8)Act::Flee || p.act == (u8)Act::Possessed) continue;
-        if ((p.flags & PF_GIFT) && status(p, ST_HIDE)) continue;
+        if (p.stun || ((p.flags & PF_GIFT) && (unseen(p) || status(p, ST_SLEEP)))) continue;
         const bool arm = p.job == (u8)Job::Soldier || p.job == (u8)Job::Guard || (p.flags & PF_MILITIA); const int q = threatNear(i, arm ? 11.f : 6.5f); if (q == -1) continue;
         PersonX& x = X[(size_t)i]; bool brave = p.adult() && (arm || x.title == (u8)Title::Hero || axisOf(i, X_AGGR) > 45); if (brave && q < 0 && !canWin(i, -2 - q)) brave = false; if ((p.flags & PF_GIFT) && status(p, ST_FEAR)) brave = false; if ((p.flags & PF_GIFT) && status(p, ST_BRAVE)) brave = true;
         stop(p); p.tk = q >= 0 ? 0 : 1; p.target = q >= 0 ? q : -2 - q; p.act = (u8)(brave ? Act::Fight : Act::Flee); p.timer = 200; p.phase = 1; x.why = brave ? W_BRAVE : W_DANGER; p.goal = -1;
@@ -346,6 +349,7 @@ void Sim::updateOut() {
     if (tick % 16 == 0) dangerPass();
     for (size_t k = 0; k < out_.size(); k++) {
         const int i = out_[k]; Person& p = P[(size_t)i]; if (!p.alive() || p.at >= 0 || (p.flags & PF_ABOARD)) continue;
+        if (p.stun || ((p.flags & PF_GIFT) && status(p, ST_SLEEP))) continue;   // しびれている, 眠っている
         if (p.act == (u8)Act::Fight) { fight(i); continue; }
         if (p.act == (u8)Act::March || p.act == (u8)Act::Possessed) continue;
         if (p.phase != 1) {

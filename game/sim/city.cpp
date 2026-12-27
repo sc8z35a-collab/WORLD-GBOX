@@ -62,7 +62,7 @@ void Sim::cityCensus(int ci) {
         if (p.job == (u8)Job::Soldier) c.soldiers++;
     }
     const f32 n = (f32)tmax(1, c.pop); c.joy = (f32)mood / n / 2.55f; c.wealth = lerp(c.wealth, (f32)money / n * .02f + c.gold / n * .1f, .2f); c.crowd = n / (f32)tmax(1, c.beds); c.peak = tmax(c.peak, c.pop);
-    static const f32 AK[4] = {2.5f, 3.f, 4.f, 6.f}; if (c.level >= 9) { const f32 k = AK[c.level - 9]; static const Job J[7] = {Job::Farmer, Job::Crafter, Job::Builder, Job::Merchant, Job::Doctor, Job::Scholar, Job::Guard}; for (int t = 0; t < 7; t++) c.pow[(int)J[t]] += (f32)c.automa[t] * k * (.3f + .7f * c.flowOk[FL_ELEC]); }   // オートマは人の数人分働く
+    static const f32 AK[4] = {2.5f, 3.f, 4.f, 6.f}; if (c.level >= 9) { const f32 k = AK[c.level - 9]; static const Job J[7] = {Job::Farmer, Job::Crafter, Job::Builder, Job::Merchant, Job::Doctor, Job::Scholar, Job::Guard}; for (int t = 0; t < 7; t++) c.pow[(int)J[t]] += c.dark > month() ? 0.f : (f32)c.automa[t] * k * (.3f + .7f * c.flowOk[FL_ELEC]); }   // オートマは人の数人分働く
     auto svc = [&](Svc s, f32 cover) { c.svc[s] = lerp(c.svc[s], clamp(cover / n, 0.f, 1.f), .5f); };
     auto fc = [&](Fac f, Job j) { const f32 k = (f32)c.fac[f] * (f32)FAC_DEF[f].popPer; return j == Job::None ? k : k * clamp(c.pow[(int)j] / tmax(1.f, (f32)c.fac[f] * 2.f), .25f, 1.6f); };   // 建物の数と、そこで働く人の両方がいる
     svc(SV_FUN, fc(F_TAVERN, Job::Artist) + fc(F_PARK, Job::None) * .6f); svc(SV_FAITH, fc(F_TEMPLE, Job::Priest)); svc(SV_HEALTH, fc(F_CLINIC, Job::Doctor)); svc(SV_LEARN, fc(F_SCHOOL, Job::Scholar) * 1.4f); svc(SV_SHOP, fc(F_MARKET, Job::Merchant) * clamp(c.res[R_GOODS] / tmax(1.f, n * .2f), .2f, 1.f)); svc(SV_SAFE, fc(F_TOWER, Job::Guard) * .8f + c.pow[(int)Job::Guard] * 60.f);
@@ -140,12 +140,12 @@ void Sim::cityStore(int ci) {                 // 傷む分を引き、入りき�
 }
 
 void Sim::cityFlow(int ci) {                  // 水・電気・ガス: 作る → 使う → 余りをためる。足りなければ、たくわえから出す
-    City& c = C[(size_t)ci]; Nation& n = N[(size_t)c.nation]; f32 use[FLOWS] = {}, in[FLOWS] = {}, cap[FLOWS] = {}; const int lv = c.level, ss = season(); static const Fac F[FLOWS] = {F_WATER, F_BATTERY, F_GAS}; const f32 wk = AGE_DEF[(int)age].rain;
+    City& c = C[(size_t)ci]; Nation& n = N[(size_t)c.nation]; f32 use[FLOWS] = {}, in[FLOWS] = {}, cap[FLOWS] = {}; const int lv = c.level, ss = season(); static const Fac F[FLOWS] = {F_WATER, F_BATTERY, F_GAS}; const f32 wk = AGE_DEF[(int)age].rain; const bool dark = c.dark > month();   // dark: 電気止め爆弾のせいで、作る所もためた所も動かない
     int housed = 0; for (int b : c.bld) {
         const Building& q = B[(size_t)b]; if (!q.done) continue; const f32 h = (f32)q.hp / (f32)q.hpMax < .3f ? .5f : 1.f; const int l = q.lv();
         if (q.type == BT_HOUSE) { housed += q.folk; use[0] += (f32)q.folk * waterUse(q.stage); use[1] += (f32)q.folk * elecUse(q.stage); use[2] += (f32)q.folk * gasUse(q.stage); }
         else if (q.type == BT_FAC) {
-            if (q.kind == F_POWER) { f32 o = POWER_OUT[l]; if (l == 6 && q.stage < 10) o = 0; if (l == 6 || l == 7) { const f32 k = tmin(1.f, c.res[R_COAL] / 90.f); c.res[R_COAL] -= 90.f * k; o *= k > .3f ? k : .3f; } in[1] += o * h * (1.f + tmin(2.f, n.wfx[WX_ELEC] * .15f)); }
+            if (q.kind == F_POWER && dark) {} else if (q.kind == F_POWER) { f32 o = POWER_OUT[l]; if (l == 6 && q.stage < 10) o = 0; if (l == 6 || l == 7) { const f32 k = tmin(1.f, c.res[R_COAL] / 90.f); c.res[R_COAL] -= 90.f * k; o *= k > .3f ? k : .3f; } in[1] += o * h * (1.f + tmin(2.f, n.wfx[WX_ELEC] * .15f)); }
             else if (q.kind == F_GAS && q.stage >= 9) { f32 o = GAS_OUT[l]; if (l == 6) { const f32 k = tmin(1.f, c.res[R_COAL] / 40.f); c.res[R_COAL] -= 40.f * k; o *= k > .3f ? k : .3f; } in[2] += o * h; }
             else if (q.kind == F_WATER) in[0] += (f32)STORE_FOLK[l] * waterUse(STAGE0[l + 1] - 1) * 1.3f * h * clamp(wk, .7f, 1.2f);
             if (l >= 6 && q.stage >= 10) use[1] += 40.f + 30.f * (f32)(l - 6);
@@ -156,7 +156,7 @@ void Sim::cityFlow(int ci) {                  // 水・電気・ガス: 作る �
     use[2] *= ss == 3 ? 2.f : (ss == 1 ? .5f : .75f); if (lv <= 5) in[0] += (f32)c.pop * (1.05f + (c.shore.empty() ? 0.f : .3f)) * clamp(wk, .75f, 1.3f);   // 井戸と川
     static const f32 LOSS[2] = {.001f, .01f}; const int weak = rule(RU_SHORT);
     for (int f = 0; f < FLOWS; f++) {
-        const f32 months = lv >= 6 ? .6f : 1.f; const f32 goal = tmin(cap[f], cap[f] * months), give = tmin(use[f], in[f] + c.flow[f]); c.flowIn[f] = in[f]; c.flowOut[f] = use[f]; f32 ok = use[f] > .5f ? give / use[f] : 1.f; if (weak == 1) ok = .5f + .5f * ok; if (weak == 2) ok = 1;
+        const f32 months = lv >= 6 ? .6f : 1.f; const f32 goal = tmin(cap[f], cap[f] * months), give = dark && f == FL_ELEC ? 0.f : tmin(use[f], in[f] + c.flow[f]); c.flowIn[f] = in[f]; c.flowOut[f] = use[f]; f32 ok = use[f] > .5f ? give / use[f] : 1.f; if (weak == 1) ok = .5f + .5f * ok; if (weak == 2) ok = 1; if (dark && f == FL_ELEC && use[f] > .5f) ok = 0;
         const f32 was = c.flowOk[f]; c.flowOk[f] = ok; f32 left = c.flow[f] + in[f] - give; const f32 top = tmax(c.flow[f] < goal ? goal : c.flow[f], goal); left = tmin(left, tmin(cap[f] + 20.f, top + 20.f)); c.flow[f] = tmax(0.f, left * (1.f - (f == 1 && lv >= 9 ? .002f : LOSS[f == 1])));
         if (ok < .5f && was >= .5f && c.pop >= 60) note(LK_SHORT, c.pop > 1500 ? 3 : 2, {(f32)c.cx, (f32)c.cy}, c.nation, -1, ci, -1, -1, f);
         if (cap[f] > 0) for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type == BT_FAC && q.kind == F[f] && q.store >= 0) S[(size_t)q.store].amt[0] = (u32)(c.flow[f] * (f32)S[(size_t)q.store].cap / cap[f]); }
@@ -407,7 +407,7 @@ std::vector<ivec2> Sim::sitesFor(int race, int n) {
     for (int k = 0; k < 3400; k++) {
         const int x = rng.irange(16, w.w - 17), y = rng.irange(16, w.h - 17), t = w.at(x, y); if (!w.land(t) || w.water(t) || w.hill(t) || zone[(size_t)((y / ZONE) * (w.w / ZONE) + x / ZONE)]) continue;
         int land = 0, fit = 0, wet = 0; f32 fe = 0; for (int q = 0; q < 60; q++) { const int X = x + (int)(hash2(q, 1) % 49) - 24, Y = y + (int)(hash2(q, 2) % 49) - 24; if (!w.in(X, Y)) continue; const int z = w.at(X, Y); if (w.water(z)) wet++; if (w.land(z) && !w.water(z) && !w.hill(z)) { land++; fe += biomeDef(w.biome[(size_t)z]).fertility; if (like >> w.biome[(size_t)z] & 1) fit++; } }
-        if (land < 34) continue; v.push_back({(f32)land * .4f + (f32)fit * .6f + fe * .4f + (f32)tmin(wet, 10) * .9f + rng.f() * 8, {x, y}});
+        if (land < 34) continue; bool near = false; for (int j = -6; j <= 6 && !near; j += 2) for (int i = -6; i <= 6; i += 2) near |= w.occ[(size_t)w.clampAt(x + i, y + j)] != 0; if (near) continue; v.push_back({(f32)land * .4f + (f32)fit * .6f + fe * .4f + (f32)tmin(wet, 10) * .9f + rng.f() * 8, {x, y}});
     }
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.first != b.first ? a.first > b.first : (a.second.y != b.second.y ? a.second.y < b.second.y : a.second.x < b.second.x); });
     for (int gap = 80; gap >= 40 && (int)out.size() < n; gap -= 20) for (auto& e : v) { if ((int)out.size() >= n) break; bool ok = true; for (auto& o : out) if (sq(o.x - e.second.x) + sq(o.y - e.second.y) < gap * gap) ok = false; for (auto& c : C) if (c.alive && sq(c.cx - e.second.x) + sq(c.cy - e.second.y) < gap * gap) ok = false; if (ok) out.push_back(e.second); }

@@ -34,13 +34,17 @@ template <class A> void io(A& a, Item& t) { a(t.kind, t.mat, t.qual, t.mod); }
 template <class A> void io(A& a, MemItem& m) { a(m.kind, m.emo, m.month, m.who); }
 template <class A> void io(A& a, Person& p) {
     a(p.pos, p.prev, p.uid, p.city, p.nation, p.home, p.work, p.at, p.target, p.army, p.born, p.goal, p.hp, p.hpMax, p.timer, p.flags, p.last, p.act, p.phase, p.race, p.sex, p.job, p.veh, p.dir, p.anim);
-    a(p.hunger, p.social, p.faith, p.fun, p.mood, p.cool, p.carry, p.pathN, p.pathI, p.tries, p.tk, p.outfit, p.hair, p.hat, p.held, p.back, p.beard, p.dye, p.px, p.py, p.gx, p.gy);
+    a(p.hunger, p.social, p.faith, p.fun, p.mood, p.cool, p.carry, p.pathN, p.pathI, p.tries, p.tk, p.outfit, p.hair, p.hat, p.held, p.back, p.beard, p.dye, p.stun, p.px, p.py, p.gx, p.gy);
 }
 template <class A> void io(A& a, PersonX& x) {
     a(x.tr, x.mod, x.stat, x.skill, x.axis, x.father, x.mother, x.spouse, x.buddy, x.foe, x.name, x.fam, x.money, x.culture, x.religion, x.plot, x.wed, x.lastKid, x.kills, x.kids, x.renown);
     a(x.title, x.epi, x.sick, x.why, x.fights, x.gear, x.mem, x.opt, x.optS);
 }
-template <class A> void io(A& a, Gift& g) { a(g.traits, g.powers, g.until, g.weapon, g.shield, g.bomb, g.bombs); }
+template <class A> void io(A& a, Gift& g) { a(g.traits, g.arms, g.powers, g.until, g.i, g.beast, g.all, g.shield, g.bomb, g.wear, g.bombs, g.split, g.mimic, g.view, g.grow, g.cool, g.weapon, g.far, g.sum, g.reach, g.spd, g.atk, g.def, g.vit); }
+template <class A> void io(A& a, Undo& u) { a(u.uid, u.beast, u.had, u.before); }
+template <class A> void io(A& a, Charm& c) { a(c.uid, c.until, c.owner); }
+template <class A> void io(A& a, Steer& s) { a(s.uid, s.beast, s.act, s.dir); }
+template <class A> void io(A& a, GodMark& m) { a(m.month, m.at); }
 template <class A> void io(A& a, Building& b) {
     a(b.type, b.kind, b.stage, b.race, b.var, b.size, b.done, b.dye1, b.dye2, b.burning, b.floors, b.work, b.next, b.look, b.cap, b.folk, b.hp, b.hpMax, b.staff, b.prog, b.need);
     a(b.x, b.y, b.city, b.born, b.fixed, b.store, b.uid, b.left, b.fam);
@@ -51,13 +55,13 @@ template <class A> void io(A& a, City& c) {
     a(c.alive, c.uid, c.name, c.race, c.nation, c.founder, c.culture, c.religion, c.cx, c.cy, c.ox, c.oy, c.founded, c.hall, c.mayor, c.level, c.step, c.know, c.hear, c.learn, c.res, c.made, c.used, c.gold);
     a(c.flow, c.flowIn, c.flowOut, c.flowOk, c.eat, c.fed, c.svc, c.bld, c.folk, c.land, c.pop, c.adults, c.kids, c.soldiers, c.beds, c.jobless, c.homeless, c.sick, c.outN, c.jobs, c.want, c.fac, c.pow);
     a(c.joy, c.loyalty, c.wealth, c.foodMonths, c.lore, c.crowd, c.trees, c.ores, c.bush, c.shore, c.soil, c.orders, c.ord0, c.oreN, c.game, c.sites, c.fields, c.size, c.peak);
-    a(c.siegeBy, c.keyBy, c.lastSettle, c.lastRebel, c.plan, c.planA, c.famine, c.plague, c.siege, c.quota12, c.quotaR, c.called, c.automa);
+    a(c.siegeBy, c.keyBy, c.lastSettle, c.lastRebel, c.plan, c.planA, c.famine, c.plague, c.siege, c.quota12, c.quotaR, c.called, c.automa, c.dark, c.seen);
 }
 template <class A> void io(A& a, Rel& r) { a(r.op, r.grudge, r.pact, r.truce, r.since); }
 template <class A> void io(A& a, Why& y) { a(y.kind, y.v, y.a); }
 template <class A> void io(A& a, Nation& n) {
     a(n.alive, n.uid, n.name, n.base, n.race, n.banner, n.col0, n.col1, n.capital, n.culture, n.religion, n.founded, n.rulerSince, n.ruler, n.heir, n.dynasty, n.rulers, n.cities, n.gov, n.strat, n.rank);
-    a(n.level, n.step, n.curTech, n.techs, n.study, n.pace, n.road, n.tier, n.ways, n.wfx, n.gold, n.tax, n.draft, n.order, n.patron, n.pop, n.soldiers, n.peak, n.power, n.army, n.econ, n.share, n.threat, n.tired, n.joy);
+    a(n.level, n.step, n.curTech, n.techs, n.study, n.pace, n.road, n.tier, n.ways, n.wfx, n.gold, n.tax, n.draft, n.order, n.patron, n.orderEnd, n.pop, n.soldiers, n.peak, n.power, n.army, n.econ, n.share, n.threat, n.tired, n.joy);
     a(n.threatBy, n.lord, n.prey, n.lost, n.fx, n.why, n.hist, n.alt, n.altS, n.stratSince, n.lastWar, n.lastArmy, n.plotAt, n.nextThink, n.lastVote, n.freeLand, n.rule);
 }
 template <class A> void io(A& a, War& v) { a(v.alive, v.a, v.b, v.start, v.goal, v.cause, v.log, v.score, v.deadA, v.deadB, v.name); }
@@ -70,14 +74,14 @@ template <class A> void io(A& a, Plot& p) { a(p.alive, p.kind, p.why, p.god, p.r
 template <class A> void io(A& a, Colony& c) { a(c.alive, c.uid, c.name, c.nation, c.born, c.kind, c.level, c.far, c.pop, c.tie); }
 template <class A> void io(A& a, Jump& j) { a(j.back, j.city, j.nation, j.pos, j.p, j.x); }
 template <class A> void io(A& a, Animal& b) {
-    a(b.pos, b.prev, b.goal, b.uid, b.born, b.target, b.owner, b.hp, b.hpMax, b.timer, b.flags, b.run, b.kind, b.state, b.dir, b.anim, b.hunger, b.cool, b.scale, b.tk);
+    a(b.pos, b.prev, b.goal, b.uid, b.born, b.target, b.owner, b.hp, b.hpMax, b.timer, b.flags, b.run, b.kind, b.state, b.dir, b.anim, b.hunger, b.cool, b.scale, b.tk, b.stun);
 }
 template <class A> void io(A& a, Shot& s) { a(s.pos, s.vel, s.kind, s.dmg, s.nation, s.owner, s.life, s.rad); }
-template <class A> void io(A& a, Hazard& h) { a(h.kind, h.pos, h.vel, h.life, h.r, h.p, h.z, h.seed, h.cause, h.nation, h.k); }
+template <class A> void io(A& a, Hazard& h) { a(h.kind, h.pos, h.vel, h.life, h.r, h.p, h.z, h.seed, h.cause, h.nation, h.k, h.what, h.size, h.to); }
 template <class A> void io(A& a, Remain& r) { a(r.kind, r.n, r.size, r.stage, r.burnt, r.digging, r.x, r.y, r.born, r.city, r.left); }
 template <class A> void io(A& a, Ruin& r) { a(r.alive, r.dug, r.x, r.y, r.born, r.city, r.nation, r.level, r.race, r.prog, r.log); }
 template <class A> void io(A& a, Stat1& s) { a(s.year, s.pop, s.beasts, s.cities, s.nations, s.houses, s.wars, s.deaths, s.births, s.level); }
-template <class A> void io(A& a, Cmd& c) { a(c.tick, c.op, c.a, c.b, c.c, c.x, c.y, c.r, c.s); }
+template <class A> void io(A& a, Cmd& c) { a(c.tick, c.op, c.a, c.b, c.c, c.x, c.y, c.r, c.x2, c.y2, c.s); }
 template <class A> void io(A& a, LogRec& r) { a(r.id, r.cause, r.month, r.v, r.na, r.nb, r.city, r.pa, r.pb, r.x, r.y, r.kind, r.big); }
 template <class A> void io(A& a, NameRec& n) { a(n.s, n.kind, n.uid, n.col); }
 template <class A> void io(A& a, Grave& g) { a(g.uid, g.father, g.mother, g.spouse, g.name, g.fam, g.born, g.life, g.bits); }
@@ -89,7 +93,7 @@ struct SaveIO {
     static constexpr int PARTS = 8; static constexpr char TAG[PARTS][5] = {"HEAD", "LAND", "FOLK", "TOWN", "REAL", "WILD", "PAST", "WORK"};
     template <class A> static void part(A& a, Sim& s, int k) {
         switch (k) {
-            case 0: a(s.gen, s.tick, s.rng.s, s.seed, s.pace, s.age, s.ageEnd, s.ruleW, s.rainK, s.rainTo, s.stormK, s.warmth, s.smog, s.divine, s.pop, s.beasts, s.houses, s.births, s.deaths, s.topLevel, s.automaN, s.uidNext, s.worldName);
+            case 0: a(s.gen, s.tick, s.skyEnd, s.rng.s, s.seed, s.pace, s.age, s.ageEnd, s.ruleW, s.rainK, s.rainTo, s.stormK, s.warmth, s.smog, s.divine, s.pop, s.beasts, s.houses, s.births, s.deaths, s.topLevel, s.automaN, s.uidNext, s.worldName);
                 for (auto& r : s.ruleR) a(r); break;
             case 1: land(a, s); break;
             case 2: many(a, s.P); many(a, s.X); gifts(a, s); break;
@@ -97,7 +101,7 @@ struct SaveIO {
             case 4: many(a, s.N); many(a, s.wars); many(a, s.armies); many(a, s.cultures); many(a, s.religions); many(a, s.plots); many(a, s.colonies); many(a, s.jumps); rels(a, s); break;
             case 5: a(s.kindN_, s.kindGoal_, s.foes_); many(a, s.A); many(a, s.shots); many(a, s.hazards); many(a, s.remains); many(a, s.ruins); break;
             case 6: a(s.log.rec, s.log.names, s.log.graves, s.log.lapse, s.log.sums, s.log.next, s.log.lapseEvery, s.log.dead, s.hist, s.done); break;
-            case 7: a(s.freeP, s.freeA, s.freeB, s.freeS, s.out_, s.dead_, s.burning_, s.lava_, s.req_, s.danger_, s.road_, s.envAt_, s.regDirty); for (auto& v : s.wake_) a(v); evac(a, s); break;
+            case 7: a(s.freeP, s.freeA, s.freeB, s.freeS, s.out_, s.dead_, s.burning_, s.lava_, s.req_, s.danger_, s.road_, s.envAt_, s.regDirty); for (auto& v : s.wake_) a(v); evac(a, s); a(s.undo, s.charms, s.steer, s.mark_); nicks(a, s); break;
         }
     }
     // 場所が動くと困る入れ物は、決めた大きさをこえたら読むのをやめる
@@ -114,6 +118,11 @@ struct SaveIO {
         u32 n = (u32)s.gifts.size(); a(n);
         if constexpr (A::in) { s.gifts.clear(); for (u32 k = 0; k < n && a.b.ok; k++) { u32 id = 0; Gift g; a(id, g); s.gifts.emplace(id, std::move(g)); } }
         else for (auto& [id, g] : s.gifts) { u32 q = id; a(q, g); }
+    }
+    template <class A> static void nicks(A& a, Sim& s) {
+        u32 n = (u32)s.nick.size(); a(n);
+        if constexpr (A::in) { s.nick.clear(); for (u32 k = 0; k < n && a.b.ok; k++) { u32 id = 0; std::string q; a(id, q); s.nick.emplace(id, std::move(q)); } }
+        else for (auto& [id, q] : s.nick) { u32 k = id; a(k, q); }
     }
     template <class A> static void rels(A& a, Sim& s) {                    // 国どうしの間柄は、何かある組だけを書く
         auto used = [](const Rel& r) { return r.op != 0 || r.grudge != 0 || r.pact || r.truce || r.since; }; u32 n = 0; if constexpr (!A::in) for (const Rel& r : s.rel) n += used(r); a(n);

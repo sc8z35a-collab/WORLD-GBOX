@@ -164,12 +164,12 @@ const BeastDef& beastDef(int b) {
 const char* const MAT_NAME[13] = {"", "木", "石", "銅", "青銅", "鉄", "鋼", "白金", "ミスリル", "炭素", "超合金", "光子", "星核"};
 std::string itemName(int slot, const Item& it) {
     static const char* MOD[12] = {"", "炎の", "氷の", "雷の", "疾風の", "守りの", "吸命の", "聖なる", "闇の", "王家の", "幸運の", "星降る"};
-    static const char* W[12] = {"こん棒", "槍", "斧", "剣", "弓", "大剣", "戦鎚", "長銃", "小銃", "光線銃", "光刃", "杖"};
+    static const char* W[WEAPONS] = {"こん棒", "槍", "斧", "剣", "弓", "大剣", "戦鎚", "長銃", "小銃", "光線銃", "光刃", "杖", "大鎌"};
     static const char* BODY[6] = {"の服", "の胸当て", "の鎧", "の重鎧", "の防弾服", "の強化外装"};
     static const char* HEAD[4] = {"の帽子", "の兜", "の冠", "の面"};
     static const char* CH[6] = {"の首飾り", "の指輪", "のお守り", "の腕輪", "の耳飾り", "の徽章"};
     if (!it.has()) return "なし";
-    std::string n = std::string(MOD[it.mod % 12]) + MAT_NAME[tmin<int>(it.mat, 12)] + (slot == E_WEAPON ? std::string("の") + W[it.kind % 12] : (slot == E_BODY ? BODY[it.kind % 6] : (slot == E_HEAD ? HEAD[it.kind % 4] : CH[it.kind % 6])));
+    std::string n = std::string(MOD[it.mod % 12]) + MAT_NAME[tmin<int>(it.mat, 12)] + (slot == E_WEAPON ? std::string("の") + W[it.kind % WEAPONS] : (slot == E_BODY ? BODY[it.kind % 6] : (slot == E_HEAD ? HEAD[it.kind % 4] : CH[it.kind % 6])));
     if (it.qual) n += fmt(" +%d", it.qual);
     return n;
 }

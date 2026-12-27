@@ -1,5 +1,5 @@
 // 自然と災い: 天気・火事・爆発・溶岩・土地の移り変わり・災害・残骸・遺跡
-#include "game/sim/sim.h"
+#include "game/sim/powers.h"
 
 namespace gb::sim {
 using art::Prop;
@@ -24,7 +24,7 @@ void Sim::updateWeather() {
         rainK += clamp(rainTo - rainK, -.02f, .02f); if (rule(RU_WEATHER) == 2) rainK = 0;
         stormK = tmax(0.f, stormK - .004f);
     }
-    if (tick % 125 == 0) {                    // 半月ごとに空もようが変わる
+    if (tick % 125 == 0 && tick >= skyEnd) {  // 半月ごとに空もようが変わる (神が決めた空は、しばらく続く)
         const int r = rule(RU_WEATHER); const f32 p = (.18f + .10f * (season() == 0 || season() == 2)) * AGE_DEF[(int)age].rain * (r == 1 ? .5f : 1.f);
         rainTo = r == 2 ? 0.f : (rng.chance(tmin(.8f, p)) ? rng.range(.25f, r == 1 ? .5f : 1.f) : 0.f);
         if (rainTo > .85f && r == 0 && rng.chance(.35f)) stormK = 1;
@@ -159,12 +159,13 @@ std::vector<int> Sim::buildsIn(vec2 at, f32 r) const {   // 円にかかる建�
     std::sort(v.begin(), v.end()); v.erase(std::unique(v.begin(), v.end()), v.end()); return v;
 }
 void Sim::explode(vec2 at, f32 r, f32 dmg, int byNation, bool fire, f32 dig, bool low) {
-    emit(r >= 5 ? Ev::BigBoom : Ev::Boom, at, .5f, r / 3.f); if (dmg <= 0) return;
+    emit(r >= 5 ? Ev::BigBoom : Ev::Boom, at, .5f, r / 3.f); if (dmg <= 0) return; const bool chain = rule(RU_CHAIN) == 0; if (warded(at)) dmg *= .4f;   // 守りの結界の中では弱まる
+    if (chain) for (Hazard& q : hazards) if ((q.kind == Hz::Fuse || q.kind == Hz::Mine || q.kind == Hz::Barrel) && q.life > 10 && dist2(q.pos, at) < sq(r + 2)) { q.life = 4.f + (f32)rng.below(7); if (q.kind == Hz::Mine) q.kind = Hz::Fuse; }   // 近くの爆弾にも火がつく
     auto fall = [&](vec2 p) { return 1.f - .5f * clamp(std::sqrt(dist2(p, at)) / r, 0.f, 1.f); };   // 端では半分
     const int cr = rule(RU_CRATER), civil = byNation >= 0 ? rule(RU_CIVIL) : 0;
     nearPeople(at, r, [&](int i) { const Person& p = P[(size_t)i]; const bool arms = p.job == (u8)Job::Soldier || (p.flags & PF_MILITIA); damage(i, dmg * .3f * fall(p.pos) * (arms ? 1.f : (civil == 0 ? 1.f : (civil == 1 ? .3f : 0.f))), CA_BLAST, byNation); });
     nearAnimals(at, r, [&](int i) { damageAnimal(i, dmg * .3f * fall(A[(size_t)i].pos), -1, byNation); });
-    if (cr != 2) for (int b : buildsIn(at, r)) { const Building& h = B[(size_t)b]; if (!h.type) continue; const vec2 p{clamp(at.x, (f32)h.x, (f32)(h.x + h.size)), clamp(at.y, (f32)h.y, (f32)(h.y + h.size))}; damageBuilding(b, dmg * fall(p), fire, low, byNation); }
+    if (cr != 2) for (int b : buildsIn(at, r)) { const Building& h = B[(size_t)b]; if (!h.type) continue; const vec2 p{clamp(at.x, (f32)h.x, (f32)(h.x + h.size)), clamp(at.y, (f32)h.y, (f32)(h.y + h.size))}, m = h.mid(); const bool powder = h.type == BT_FAC && h.kind == F_BARRACKS && h.done && h.lv() >= 5; damageBuilding(b, dmg * fall(p), fire, low, byNation); if (chain && powder && !B[(size_t)b].type) hazard(Hz::Boom, m, 8, 4.5f, 500, {}, byNation); }   // 兵舎の火薬庫
     const int R0 = (int)std::ceil(r);
     for (int j = -R0; j <= R0; j++) for (int i = -R0; i <= R0; i++) {
         const int x = (int)at.x + i, y = (int)at.y + j; if (!w.in(x, y)) continue; const f32 d = std::sqrt((f32)(i * i + j * j)) / r; if (d > 1) continue; const int t = w.at(x, y); const size_t k = (size_t)t; if (w.occ[k]) continue;
@@ -176,9 +177,9 @@ void Sim::explode(vec2 at, f32 r, f32 dmg, int byNation, bool fire, f32 dig, boo
         if (dig > 0 && cr == 0 && rule(RU_LAND) == 0) { const int h = (int)(dig * (1.f - d * d) + .5f); if (h > 0) setLand(t, tmax(w.sea - 30, (int)w.height[k] - h)); }
     }
 }
-void Sim::bolt(vec2 at, f32 dmg, int nation) {
+void Sim::bolt(vec2 at, f32 dmg, int nation, bool god) {
     emit(Ev::Bolt, at, 0, 1.2f); const int t = w.clampAt((int)at.x, (int)at.y);
-    nearPeople(at, 1.4f, [&](int i) { damage(i, dmg, CA_GOD, nation); }); nearAnimals(at, 1.4f, [&](int i) { damageAnimal(i, dmg, -1, nation); });
+    nearPeople(at, 1.4f, [&](int i) { damage(i, dmg, god ? CA_GOD : CA_FALL, nation); }); nearAnimals(at, 1.4f, [&](int i) { damageAnimal(i, dmg, -1, nation); });
     if (const u32 o = w.occ[(size_t)t]) damageBuilding((int)o - 1, dmg * 2.f, true, false, nation); else if (burnable(t) > .3f || rng.chance(.3f)) ignite(t, 40);
 }
 
@@ -196,13 +197,15 @@ bool Sim::hazardStep(Hazard& h) {
     auto every = [&](int n) { return h.k % n == 0; }; auto spot = [&](f32 q) { const f32 a = rng.f() * TAU, d = std::sqrt(rng.f()) * q; return at + vec2{std::cos(a) * d, std::sin(a) * d}; }; auto tile = [&](vec2 q) { return w.clampAt((int)q.x, (int)q.y); };
     auto hurtB = [&](f32 share, f32 flat, int maxLv) { for (int b : buildsIn(at, r)) { const Building& q = B[(size_t)b]; if (q.type && q.lv() <= maxLv) damageBuilding(b, (f32)q.hpMax * share + flat, false, false, h.nation); } };
     const bool shape = rule(RU_LAND) == 0;
+    if (h.kind != Hz::Heal && h.kind != Hz::Rain && h.kind != Hz::Quell && h.kind < Hz::Fuse && h.kind != Hz::Meteor && every(4) && warded(at)) h.life -= 12;   // 守りの結界は、災いを早く終わらせる
     switch (h.kind) {
         case Hz::Tornado: {
             const f32 a = (vnoise((f32)h.k * .012f, 3.f, h.seed) - .5f) * 7.f; h.vel = {std::cos(a) * .09f, std::sin(a) * .07f};
             if (every(3)) shove(at, r + 1.5f, .8f); if (every(12)) { nearPeople(at, r, [&](int i) { damage(i, 9 * h.p, CA_FALL); }); nearAnimals(at, r, [&](int i) { damageAnimal(i, 9 * h.p); }); hurtB(.05f, 6 * h.p, 7); }
             if (every(4)) { const int t = tile(spot(r)); const size_t k = (size_t)t; if (w.obj[k] && !w.occ[k] && !ore(w.obj[k])) { w.obj[k] = isTree(w.obj[k]) && rng.chance(.3f) ? objProp(Prop::Log) : (u16)0; w.markI(t, 2); } emit(Ev::Dust, spot(r), .4f, .8f); }
             break; }
-        case Hz::Meteor: h.z = h.life * 1.1f; if (h.life <= 1) { const f32 q = tmax(1.f, r); explode(at, q, 20000.f * h.p, h.nation, true, q * 1.6f); if (w.in((int)at.x, (int)at.y) && w.land(t0) && !w.water(t0) && !w.occ[(size_t)t0]) { w.obj[(size_t)t0] = objProp(rng.chance(.3f) ? Prop::OreMythril : Prop::Meteor); w.markI(t0, 2); } return false; } break;
+        case Hz::Meteor: h.z = h.life * 1.1f; if (h.life <= 1) { const f32 q = tmax(1.f, r); explode(at, q, 20000.f * h.p, h.nation, true, q * 1.6f); if (h.what == 30) disc(w, at, r * .8f, [&](int t, int, int, f32 d) { static const Prop O[4] = {Prop::OreMythril, Prop::OreGem, Prop::OreUranium, Prop::OreGold}; if (!w.water(t) && !w.occ[(size_t)t] && !w.mountain(t) && rng.chance(.045f * (1.3f - d))) { w.obj[(size_t)t] = objProp(O[rng.below(4)]); w.markI(t, 2); } });   // 星落とし: めずらしい鉱石が残る
+            if (w.in((int)at.x, (int)at.y) && w.land(t0) && !w.water(t0) && !w.occ[(size_t)t0]) { w.obj[(size_t)t0] = objProp(rng.chance(.3f) ? Prop::OreMythril : Prop::Meteor); w.markI(t0, 2); } return false; } break;
         case Hz::Quake:
             if (every(5)) emit(Ev::Dust, spot(r), .2f, 1); if (every(10)) for (int b : buildsIn(spot(r * .7f), 2.f + r * .2f)) if (B[(size_t)b].type) damageBuilding(b, (f32)B[(size_t)b].hpMax * rng.range(.02f, .16f) * h.p * (B[(size_t)b].lv() >= 8 ? .6f : 1.f), rng.chance(.03f), true, h.nation);
             if (every(8) && shape) { const int t = tile(spot(r)); if (!w.occ[(size_t)t]) setLand(t, (int)w.height[(size_t)t] + (rng.chance(.5f) ? -2 : 2)); }
@@ -241,8 +244,8 @@ bool Sim::hazardStep(Hazard& h) {
             if (every(8)) { nearPeople(at, r, [&](int i) { damage(i, 5 * h.p, CA_POISON); }); nearAnimals(at, r, [&](int i) { if (!(beastDef(A[(size_t)i].kind).flags & BF_BOSS)) damageAnimal(i, 5 * h.p); }); hurtB(.006f, 1, 8); }
             const int t = tile(spot(r)); const size_t k = (size_t)t; if (!w.occ[k] && w.obj[k] && !ore(w.obj[k]) && rng.chance(.5f)) { w.obj[k] = 0; w.markI(t, 2); } if (every(5)) emit(Ev::Splash, spot(r), 0, .4f, 0x98d048); break; }
         case Hz::Ash: { const int t = tile(spot(r)); const size_t k = (size_t)t; if (!w.water(t) && !w.occ[k] && w.burn[k] < 90) { w.burn[k] = (u8)(w.burn[k] + 30); w.markI(t, 1); } if (every(9)) emit(Ev::Smoke, spot(r), 3, 1.4f); break; }
-        case Hz::Quell: for (Hazard& q : hazards) if (q.seed != h.seed && dist2(q.pos, at) < sq(r + q.r) && q.kind != Hz::Heal) q.life = tmin(q.life, 1.f); break;
-        case Hz::Fuse: case Hz::Boom: if (every(10)) emit(Ev::Spark, at, .6f, .4f); if (h.life <= 1) { explode(at, r, h.p, h.nation, true, h.p >= 2000 ? r * .8f : 0.f); return false; } break;
+        case Hz::Quell: for (Hazard& q : hazards) if (q.seed != h.seed && dist2(q.pos, at) < sq(r + q.r) && q.kind != Hz::Heal && q.kind != Hz::Ward && q.kind != Hz::Rain && q.kind != Hz::Quell) { if (q.kind == Hz::Meteor || q.kind == Hz::Fuse || q.kind == Hz::Boom || q.kind == Hz::Mine || q.kind == Hz::Barrel) { q.kind = Hz::Cloud; q.life = tmin(q.life, 20.f); q.what = 0; } else q.life = tmin(q.life, 1.f); } break;   // 爆弾や隕石は、雨雲に変わる
+        case Hz::Fuse: case Hz::Boom: case Hz::Mine: case Hz::Barrel: case Hz::Mist: case Hz::Still: case Hz::Ward: return bombStep(h);
         default: break;
     }
     return true;

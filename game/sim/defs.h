@@ -119,6 +119,7 @@ const BeastDef& beastDef(int b);
 // ---- 武具 ----
 enum Slot : u8 { E_WEAPON, E_BODY, E_HEAD, E_CHARM, SLOTS };
 struct Item { u8 kind = 0, mat = 0, qual = 0, mod = 0; bool has() const { return mat != 0; } };   // mat 0 = なし
+constexpr int WEAPONS = 13;         // 0 こん棒 1 槍 2 斧 3 剣 4 弓 5 大剣 6 戦鎚 7 長銃 8 小銃 9 光線銃 10 光刃 11 杖 12 大鎌
 std::string itemName(int slot, const Item& it);
 f32 itemPower(int slot, const Item& it);
 extern const char* const MAT_NAME[13];

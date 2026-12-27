@@ -1,5 +1,6 @@
 // 画面なしで世界だけを進めて、数字を確かめる道具
 //   gbox_sim --size 384 --seed 7 --years 300 --level 1 --people 300 --pace 1 --every 20 --log 1
+//   gbox_sim --powers 1 --size 256   全部の力を 1 回ずつ使って、世界がこわれないかを見る (powtest.cpp)
 //   gbox_sim --check 30000   同じ種を 2 回進めて指紋を比べる / 途中で保存して続きを比べる
 #include <cstdio>
 #include <cstring>
@@ -11,6 +12,7 @@
 using namespace gb;
 using namespace gb::sim;
 
+int powersTest(const std::map<std::string, std::string>& o, JobSystem& js, const GenParams& g);   // powtest.cpp
 static std::string readData(const char* n) { const char* d = getenv("GBOX_DATA"); std::ifstream f(std::string(d ? d : "assets/data") + "/" + n, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
 
 int main(int argc, char** argv) {
@@ -18,6 +20,7 @@ int main(int argc, char** argv) {
     auto num = [&](const char* k, f64 d) { return o.count(k) ? atof(o[k].c_str()) : d; };
     if (!loadData(readData)) { std::printf("assets/data を読めません\n"); return 1; }
     JobSystem js((int)num("threads", 3)); GenParams g; g.size = (int)num("size", 384); g.tmpl = (int)num("tmpl", 0); g.seed = (u64)num("seed", 7); g.civs = (int)num("civs", 7); g.animals = num("animals", 1) != 0;
+    if (num("powers", 0) != 0) return powersTest(o, js, g);
     auto make = [&](Sim& s) { for (auto& [k, v] : o) if (k[0] == 'r' && isdigit(k[1])) s.ruleW[atoi(k.c_str() + 1)] = (u8)atoi(v.c_str()); s.create(g, js, {}, (Pace)(int)num("pace", 1), (int)num("level", 1), (int)num("people", 300)); };
     if (const i64 n = (i64)num("check", 0)) {   // 同じ結果になるか
         const i64 cut = n / 2 / 32 * 32; Sim a; make(a); for (i64 k = 0; k < cut; k++) a.step(); ByteWriter w; a.save(w); const u64 h0 = a.hash(); std::printf("save %zu bytes  hash %016llx\n", w.buf.size(), (unsigned long long)h0);

@@ -39,7 +39,7 @@ void Sim::refreshMods(int i) {                // 足し引きがあったとき�
     auto use = [&](int t) { for (auto& e : trait(t).fx) if (e.first < MULS) m[e.first] *= (f32)e.second / 256.f; else m[e.first] += e.second; };
     for (u8 t : x.tr) if (t) use(t);
     if (const Gift* g = gift(P[(size_t)i].uid)) for (u8 t : g->traits) use(t);
-    for (int k = 0; k < MODS; k++) x.mod[k] = (i16)clamp(m[k], -30000.f, 30000.f);
+    for (int k = 0; k < MODS; k++) x.mod[k] = (i16)clamp(m[k], k < MULS ? 26.f : -3000.f, k == M_SPEED ? 768.f : (k < MULS ? 5120.f : 3000.f));   // 神がいくつ授けても計算がこわれないように、速さは 3 倍、ほかは 20 倍まで
 }
 int Sim::axisOf(int i, int a) const { static const Mod M[AXES] = {M_AGGR, M_AMBI, M_SOCI, M_CURI, M_LOYA, M_DILI}; return clamp((int)X[(size_t)i].axis[a] + (int)X[(size_t)i].mod[M[a]], -100, 100); }
 
@@ -72,7 +72,7 @@ void Sim::refreshHp(int i, bool heal) {
     Person& p = P[(size_t)i]; const PersonX& x = X[(size_t)i]; f32 h = (50.f + (f32)x.stat[S_VIT] * 5.f + (f32)x.stat[S_STR] * 1.5f) * mul(i, M_HP); if (!p.adult()) h *= .5f;
     if (p.nation >= 0) h *= .9f + .1f * N[(size_t)p.nation].fxOf(FX_HEALTH);
     if (x.title == (u8)Title::Hero) h *= 1.8f;
-    if (p.flags & PF_GIFT) { if (status(p, ST_BIG)) h *= 3.f; if (status(p, ST_SMALL)) h *= .6f; }
+    if (p.flags & PF_GIFT) if (const Gift* g = gift(p.uid)) { if (on(*g, ST_BIG)) h *= 3.f; if (on(*g, ST_SMALL)) h *= .6f; if (g->powers >> 10 & 1) h *= 1.f + (f32)g->grow * .02f; for (int k = 0; k < g->split; k++) h *= .7f; }
     p.hpMax = (i16)clamp(h, 10.f, 30000.f); if (heal || p.hp > p.hpMax) p.hp = p.hpMax;
 }
 
@@ -81,7 +81,11 @@ void Sim::refreshLook(int i) {
     Person& p = P[(size_t)i]; const PersonX& x = X[(size_t)i]; const int lv = p.city >= 0 ? C[(size_t)p.city].level : 1; const JobDef& j = JOB_DEF[p.job]; const Job job = (Job)p.job; const u32 h = x.name >> 8;
     auto O = [&](Outfit o) { p.outfit = (u8)o; }; auto H = [&](Hat o) { p.hat = (u8)o; }; auto T = [&](Held o) { p.held = (u8)o; };
     p.hat = p.held = p.back = 255;
-    if (!p.adult()) { O(lv >= 7 ? Outfit::ChildB : Outfit::ChildA); return; }
+    auto dress = [&] {                        // 神が授けた服・帽子・背中の物・武器は、いつもの身なりより先に見せる
+        const Gift* g = p.flags & PF_GIFT ? gift(p.uid) : nullptr; if (!g) return; if (g->wear[0] != 255 && p.adult()) p.outfit = g->wear[0]; if (g->wear[1] != 255) p.hat = g->wear[1]; if (g->wear[2] != 255) p.back = g->wear[2];
+        if (p.carry || (p.act >= (u8)Act::Farm && p.act <= (u8)Act::Study)) return; if (const Item* q = armOf(*g, -1)) p.held = (u8)weaponLook(q->kind); else if (g->shield && p.held == 255) p.held = (u8)Held::Shield;
+    };
+    if (!p.adult()) { O(lv >= 7 ? Outfit::ChildB : Outfit::ChildA); dress(); return; }
     if (x.title == (u8)Title::Ruler) {
         O(lv <= 2 ? Outfit::Chief : (lv <= 5 ? Outfit::King : (lv <= 8 ? Outfit::President : Outfit::Overseer))); H(lv <= 2 ? Hat::Feather : (lv <= 6 ? (p.sex ? Hat::Tiara : Hat::Crown) : (lv <= 8 ? Hat::Fedora : Hat::Circlet)));
         if (lv >= 3 && lv <= 6) p.back = (u8)art::Back::Cape;
@@ -111,10 +115,11 @@ void Sim::refreshLook(int i) {
     if (x.title == (u8)Title::Hero && p.back == 255) p.back = (u8)art::Back::Cape;
     if (p.act >= (u8)Act::Farm && p.act <= (u8)Act::Study && p.job && j.tool != Held::COUNT) T(j.tool);
     if (p.carry) { p.held = 255; p.back = (u8)(lv >= 7 ? art::Back::Backpack : art::Back::Bundle); }
+    dress();
 }
 
 // ------------------------------------------------------------ 名前と一生
-std::string Sim::nameOf(int i) const { return personName(P[(size_t)i].race, P[(size_t)i].sex, X[(size_t)i].name); }
+std::string Sim::nameOf(int i) const { if (!nick.empty()) if (auto it = nick.find(P[(size_t)i].uid); it != nick.end()) return it->second; return personName(P[(size_t)i].race, P[(size_t)i].sex, X[(size_t)i].name); }
 std::string Sim::fullName(int i) const { const PersonX& x = X[(size_t)i]; std::string n = nameOf(i); if (x.epi) n = "「" + epithet(x.name, x.epi - 1) + "」" + n; return n + "・" + familyName(P[(size_t)i].race, x.fam); }
 std::string Sim::titleOf(int i) const {
     const Person& p = P[(size_t)i]; const PersonX& x = X[(size_t)i]; if (!p.adult()) return x.title == (u8)Title::Heir ? "跡つぎの子" : "子ども";
@@ -147,6 +152,7 @@ void Sim::joinCity(int i, int c) {
     leaveCity(i); City& t = C[(size_t)c]; PersonX& x = X[(size_t)i]; p.city = c; p.nation = t.nation; p.goal = -1; t.folk.push_back(i); t.pop++;
     if (x.culture < 0) x.culture = t.culture;
     if (x.religion < 0 && rng.chance(.5f)) x.religion = t.religion;
+    if (p.at >= 0 && B[(size_t)p.at].city != c) { if (t.hall >= 0) goIn(i, t.hall); else { goOut(i, {(f32)t.cx + .5f, (f32)t.cy + .5f}); p.last = 0; goHome(i); } }   // 前の街の建物に残らない
 }
 void Sim::leaveCity(int i) {
     Person& p = P[(size_t)i]; dropHome(i); dropWork(i);
@@ -162,7 +168,8 @@ void Sim::bury(int i, int cause) {
 }
 void Sim::kill(int i, int cause, int byNation, int byPerson) {
     Person& p = P[(size_t)i]; if (!p.alive()) return;
-    if (power(p, 12)) { gift(p.uid)->powers &= ~(1u << 12); p.hp = p.hpMax; p.hunger = 0; emit(Ev::Heal, p.inside() ? B[(size_t)p.at].door() : p.pos, 1, 1.5f); return; }   // 生き物の力「一度だけよみがえる」
+    if (cause != CA_VANISH && power(p, 12)) { gift(p.uid)->powers &= ~(1u << 12); p.hp = p.hpMax; p.hunger = 0; emit(Ev::Heal, p.inside() ? B[(size_t)p.at].door() : p.pos, 1, 1.5f); return; }   // 生き物の力「一度だけよみがえる」
+    if ((p.flags & PF_GIFT) && cause != CA_VANISH && cause != CA_OLD && cause != CA_SICK && cause != CA_HUNGER && splitPerson(i)) return;   // 「分かれる」
     PersonX& x = X[(size_t)i]; const int city = p.city, nation = p.nation; const vec2 at = p.inside() ? B[(size_t)p.at].door() : p.pos; const bool grown = p.adult(); const i32 who = nameP(i);
     if (x.title == (u8)Title::Ruler && nation >= 0) note(LK_RULER_DEAD, 3, at, nation, -1, city, i, -1, cause);
     else if (x.title == (u8)Title::Hero) note(LK_HERO_DEAD, 3, at, nation, -1, city, i, -1, cause);
@@ -178,7 +185,8 @@ void Sim::kill(int i, int cause, int byNation, int byPerson) {
         if (rule(RU_LOOT) == 0 && itemPower(E_WEAPON, x.gear[0]) > itemPower(E_WEAPON, k.gear[0])) k.gear[0] = x.gear[0];
     }
     if (byNation >= 0 && nation >= 0 && atWar(byNation, nation)) if (int q = warOf(byNation, nation); q >= 0) { War& v = wars[(size_t)q]; bool a = std::find(v.a.begin(), v.a.end(), nation) != v.a.end(); (a ? v.deadA : v.deadB)++; }
-    leaveCity(i); uidx_.erase(p.uid); gifts.erase(p.uid); p.flags = 0; p.at = -1; pop--; deaths++; dead_.push_back(i);
+    Gift left; if (p.flags & PF_GIFT) if (const Gift* g = gift(p.uid)) left = *g;
+    leaveCity(i); uidx_.erase(p.uid); gifts.erase(p.uid); p.flags = 0; p.at = -1; pop--; deaths++; dead_.push_back(i); if (left.armed()) dropArms(at, left, city);
     if (cause != CA_OLD || (hash32(p.uid) & 3) == 0) emit(Ev::Death, at, .4f, 1, nation >= 0 ? N[(size_t)nation].col0 : 0x888888);
     if (city >= 0 && grown && rng.chance(.06f)) {  // 墓は街のはずれに少しだけ増える
         const City& c = C[(size_t)city]; for (int k = 0; k < 12; k++) { int gx = c.cx + rng.irange(-26, 26), gy = c.cy + rng.irange(-26, 26); if (!w.in(gx, gy)) continue; size_t t = (size_t)w.at(gx, gy); if (cityAt(gx, gy) == city && w.land((int)t) && !w.water((int)t) && !w.occ[t] && !w.obj[t] && !w.flags[t]) { w.obj[t] = objProp(Prop::Grave); w.mark(gx, gy, 2); break; } }
@@ -186,7 +194,7 @@ void Sim::kill(int i, int cause, int byNation, int byPerson) {
 }
 void Sim::damage(int i, f32 d, int cause, int byNation, int byPerson) {
     Person& p = P[(size_t)i]; if (!p.alive()) return;
-    if (p.flags & PF_GIFT) { if (status(p, ST_GUARD)) return; if (const Gift* g = gift(p.uid); g && g->shield) d *= .5f; }
+    if (p.flags & PF_GIFT) if (const Gift* g = gift(p.uid)) { if (on(*g, ST_GUARD)) return; if (g->shield) d *= .5f; if (g->powers >> 13 & 1) d *= .4f; }   // 無敵, 盾, 硬い殻
     d /= mul(i, M_TOUGH); p.hp = (i16)(p.hp - (int)tmax(1.f, d)); if (d > 4) emit(Ev::Hit, p.pos, .7f);
     if (p.hp <= 0) {
         const int bed = p.city < 0 ? -1 : (p.home >= 0 && B[(size_t)p.home].done && !B[(size_t)p.home].burning ? p.home : C[(size_t)p.city].hall);
@@ -236,8 +244,7 @@ void Sim::personMonth(int i) {
     family(i);
     if (p.adult() && p.job) { growSkill(i, JOB_DEF[p.job].skill, 1.f); int base = 2 + (p.city >= 0 ? C[(size_t)p.city].level : 1); x.money = clamp(x.money + (i32)((f32)base * (.4f + workOf(i, (Job)p.job))) - base, -50, 2000000); }
     else if (!p.adult() && age > 5 && p.city >= 0) growSkill(i, (int)(x.name >> 5) % SKILLS, .3f + C[(size_t)p.city].svc[SV_LEARN]);
-    if (p.flags & PF_GIFT) { Gift* g = gift(p.uid); bool cut = false; if (g) for (i32& u : g->until) if (u > 0 && u <= month()) { u = 0; cut = true; } if (!g || g->empty()) { gifts.erase(p.uid); p.flags &= (u16)~PF_GIFT; cut = true; } if (cut) { refreshMods(i); refreshHp(i); } }
-    if (p.adult() && !(p.flags & PF_OUT)) moveCity(i);
+    if (p.adult() && (!(p.flags & PF_OUT) || p.city < 0)) moveCity(i);   // 街のない人は、外にいても行き先をさがす
     planOuting(i);
 }
 
@@ -282,7 +289,7 @@ void Sim::moodOf(int i) {
         if (p.adult() && !p.job && !(p.flags & PF_OLD)) m -= 12.f;
     } else m -= 30.f;
     if (p.nation >= 0) { const Nation& n = N[(size_t)p.nation]; m += tmin(20.f, n.fx[FX_JOY] * 14.f) + tmin(20.f, n.wfx[WX_JOY] * 3.f) - (n.tax - .2f) * 90.f - n.tired * .3f + (GOV_DEF[(int)n.gov].joy - 1.f) * 60.f; }
-    m += AGE_DEF[(int)age].joy * 1.5f; if (rule(RU_WEALTH) != 2) m += clamp((f32)x.money * .01f, -8.f, 12.f);
+    m += AGE_DEF[(int)age].joy * 1.5f; if (p.flags & PF_GIFT) { if (status(p, ST_CHEER)) m += 45.f; if (status(p, ST_FEAR)) m -= 25.f; } if (rule(RU_WEALTH) != 2) m += clamp((f32)x.money * .01f, -8.f, 12.f);
     for (int k = 0; k < 3; k++) if (month() - x.mem[k].month <= 30) m += (f32)x.mem[k].emo * .3f;
     p.mood = (u8)clamp((int)((f32)p.mood * .75f + clamp(m, 0.f, 255.f) * .25f + .5f), 0, 255);
 }
@@ -323,7 +330,11 @@ void Sim::birth(int mom, int dad) {
     Person& m = P[(size_t)mom]; const vec2 at = m.home >= 0 ? B[(size_t)m.home].door() : m.pos; int k = spawnPerson(at, P[(size_t)(rng.chance(.5f) ? mom : dad)].race, (int)rng.below(2), 0, m.city, mom, dad); if (k < 0) return;
     PersonX &x = X[(size_t)mom], &y = X[(size_t)dad]; x.kids++; y.kids++; x.lastKid = y.lastKid = month(); const u32 who = (u32)nameP(k); remember(mom, Mem::Child, 60, who); remember(dad, Mem::Child, 60, who);
     if (m.home >= 0) { moveIn(k, m.home); goIn(k, m.home); } else if (m.at >= 0) goIn(k, m.at); else goOut(k, m.pos);
-    emit(Ev::Birth, at, .8f);
+    emit(Ev::Birth, at, .8f); if (m.city >= 0 && month() - C[(size_t)m.city].seen <= 1 && rule(RU_NOTICE) == 0 && rng.chance(.08f)) { addTrait(k, 124); remember(mom, Mem::Miracle, 60); }   // 神の力を見た直後に生まれた「奇跡の子」
+    if (rule(RU_GIFTHEIR) == 0) {             // 授かった能力の一部が、子に伝わる
+        Gift g; for (int q : {mom, dad}) if (const Gift* o = gift(P[(size_t)q].uid)) { for (int b = 0; b < CREATURE_POWERS; b++) if ((o->powers >> b & 1) && rng.chance(.25f)) g.powers |= 1u << b; for (u8 t : o->traits) if (rng.chance(.25f) && std::find(g.traits.begin(), g.traits.end(), t) == g.traits.end()) g.traits.push_back(t); }
+        if (!g.empty()) { const u32 uid = P[(size_t)k].uid; gifts[uid] = g; refreshGift(uid); }
+    }
     if (x.title == (u8)Title::Ruler || y.title == (u8)Title::Ruler) { note(LK_ROYAL_BIRTH, 2, at, m.nation, -1, m.city, x.title == (u8)Title::Ruler ? mom : dad, k); if (m.nation >= 0) { Nation& n = N[(size_t)m.nation]; if (!valid(n.heir) && GOV_DEF[(int)n.gov].tax >= 1.f) { n.heir = ref(k); X[(size_t)k].title = (u8)Title::Heir; } } }
 }
 

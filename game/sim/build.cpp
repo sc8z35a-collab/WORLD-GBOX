@@ -64,6 +64,7 @@ void Sim::layRoad(int c, int x, int y) {
 // 区画選び。cells=1 (4x4) か 2 (9x9)。kind: -1 家, -2 畑, 0.. 施設, 100 遺産
 bool Sim::findLot(int ci, int cells, int& ox, int& oy, int kind) {
     static const std::vector<ivec2> SP = [] { std::vector<ivec2> v; for (int y = -20; y <= 20; y++) for (int x = -20; x <= 20; x++) v.push_back({x, y}); std::sort(v.begin(), v.end(), [](ivec2 a, ivec2 b) { int p = sq(a.x) + sq(a.y), q = sq(b.x) + sq(b.y); return p != q ? p < q : (a.y != b.y ? a.y < b.y : a.x < b.x); }); return v; }();
+    if (freeB.empty() && B.size() >= 29000) return false;   // 予約した数 (30,000) をこえて動かさない
     const City& c = C[(size_t)ci]; const int s = cells == 2 ? 9 : 4; int found = 0; f32 best = 1e9f; const f32 R = 2.f + std::sqrt((f32)c.bld.size()) * .62f; const bool sparse = c.level <= 3, store = kind == F_STORE || kind == F_WATER || kind == F_BATTERY || kind == F_GAS;
     std::vector<vec2> same; if (store && c.level >= 6) for (int b : c.bld) if (B[(size_t)b].type == BT_FAC && B[(size_t)b].kind == kind) same.push_back(B[(size_t)b].mid());   // 倉庫どうしは 12 マス以上はなす
     for (const ivec2& q : SP) {
@@ -91,6 +92,7 @@ bool Sim::findLot(int ci, int cells, int& ox, int& oy, int kind) {
 
 // ------------------------------------------------------------ 建てる
 int Sim::addBuilding(int ci, u8 type, u8 kind, u8 stage, int x, int y, bool instant) {
+    { const int s = type == BT_WONDER || (type == BT_FAC && kind == F_HALL) ? 9 : 4; for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) if (const u32 o = w.occ[(size_t)w.at(x + i, y + j)]) removeBuilding((int)o - 1, false); }   // となりの街の建物と重なるときは、先に片づける
     int b; if (!freeB.empty()) { b = freeB.back(); freeB.pop_back(); B[(size_t)b] = {}; } else { b = (int)B.size(); B.emplace_back(); }
     City& c = C[(size_t)ci]; Building& q = B[(size_t)b]; q.type = type; q.kind = kind; q.race = c.race; q.size = type == BT_WONDER || (type == BT_FAC && kind == F_HALL) ? 9 : 4;
     q.x = x; q.y = y; q.city = ci; q.uid = uidNext++; q.born = q.fixed = month(); q.var = (u8)(hash2(x, y, c.uid) % 3); shape(q, stage); q.hp = q.hpMax;
@@ -211,7 +213,8 @@ void Sim::razeCity(int ci) {
     City& c = C[(size_t)ci]; if (!c.alive) return;
     const vec2 at{(f32)c.cx, (f32)c.cy}; note(LK_CITY_END, c.peak >= 500 ? 4 : 2, at, c.nation, -1, ci); const int sz = c.peak, lv = c.level; const i32 cn = nameC(ci), nn = c.nation >= 0 ? nameN(c.nation) : 0;
     std::vector<i32> f = c.folk; for (int i : f) { Person& p = P[(size_t)i]; if (p.at != -1) { goOut(i, at); p.act = (u8)Act::Rest; p.phase = 1; p.timer = 100; } leaveCity(i); }
-    std::vector<i32> bl = c.bld; for (int b : bl) removeBuilding(b, true); evac_.erase(std::remove_if(evac_.begin(), evac_.end(), [&](const Evac& e) { return e.city == ci; }), evac_.end());
+    std::vector<i32> bl = c.bld; for (int b : bl) removeBuilding(b, true); for (auto& e : evac_) if (e.city == ci) for (int i : e.who) if (P[(size_t)i].alive() && P[(size_t)i].at == -2) { goOut(i, at); goHome(i); }   // もう別の街の人になっていた人も出す
+    evac_.erase(std::remove_if(evac_.begin(), evac_.end(), [&](const Evac& e) { return e.city == ci; }), evac_.end());
     for (int z : c.land) if (zone[(size_t)z] == ci + 1) zone[(size_t)z] = 0;
     for (auto& a : armies) if (a.alive && a.target == ci) a.target = -1; for (auto& p : P) if (p.alive() && p.goal == ci) p.goal = -1;
     const int nat = c.nation; c.alive = false; c.founded = month(); c.land.clear(); c.folk.clear(); c.bld.clear(); c.orders.clear(); std::fill(std::begin(c.ord0), std::end(c.ord0), 0u); c.pop = 0; zoneDirty = true;

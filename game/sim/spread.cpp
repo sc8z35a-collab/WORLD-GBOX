@@ -97,7 +97,7 @@ void Sim::gainTech(int ni, int t) {
 
 void Sim::research(int ni) {
     Nation& n = N[(size_t)ni]; if (rule(RU_TECH) == 3 || n.cities.empty() || n.pop < 1) return;
-    const int lv = n.level; f32 lore = 0; int thinkers = 0; for (int c : n.cities) { const City& t = C[(size_t)c]; lore += t.pow[(int)Job::Scholar] + (f32)t.pop * .008f; thinkers += t.automa[5]; }
+    const int lv = n.level; f32 lore = 0; int thinkers = 0; for (int c : n.cities) { const City& t = C[(size_t)c]; lore += t.pow[(int)Job::Scholar] + (f32)t.pop * .008f; if (t.dark <= month()) thinkers += t.automa[5]; }
     // 学者の割合、国の大きさ、知り合いの国、安定、支配者。ふつうの国で 1 になる
     f32 k = std::pow(clamp(lore / ((f32)n.pop * (lv <= 2 ? .008f : .030f) + .5f), .1f, 4.f), .35f);
     k *= clamp(std::pow((f32)n.pop / tmax(1.f, (f32)pop / (f32)tmax(1, nationsAlive())), .16f), .7f, 1.3f);

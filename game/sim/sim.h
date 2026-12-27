@@ -53,7 +53,7 @@ struct Person {                       // 毎 tick さわる分
     u8 act = 0, phase = 0, race = 0, sex = 0, job = 0, veh = 0, dir = 0, anim = 0;
     u8 hunger = 0, social = 180, faith = 120, fun = 180, mood = 160;     // hunger は食べていない月数
     u8 cool = 0, carry = 0, pathN = 0, pathI = 0, tries = 0, tk = 0;      // carry: 資源+1 / tk: 標的の種類 (0 人 1 動物 2 建物)
-    u8 outfit = 0, hair = 0, hat = 255, held = 255, back = 255, beard = 255, dye[4] = {};
+    u8 outfit = 0, hair = 0, hat = 255, held = 255, back = 255, beard = 255, dye[4] = {}, stun = 0;   // stun: しびれて動けない残り (tick)
     u16 px[12] = {}, py[12] = {}, gx = 0, gy = 0;                        // 道の折れ点と最終目的地
     bool alive() const { return flags & PF_ALIVE; }
     bool adult() const { return flags & PF_ADULT; }
@@ -78,11 +78,22 @@ enum Status : u8 { ST_CHEER, ST_SLEEP, ST_BRAVE, ST_FEAR, ST_HIDE, ST_BIG, ST_SM
 constexpr int CREATURE_POWERS = 24;
 struct Gift {
     std::vector<u8> traits;           // 授けた特性 (数の上限なし)
+    std::vector<Item> arms;           // 授けた武器 (何本でも)
     u32 powers = 0;                   // 生き物の力 24 種
     i32 until[STATUSES] = {};         // 状態が切れる月 (0 = なし, -1 = ずっと)
-    Item weapon; u8 shield = 0, bomb = 0; u16 bombs = 0;
-    bool empty() const { if (!traits.empty() || powers || weapon.has() || shield || bombs) return false; for (i32 u : until) if (u) return false; return true; }
+    i32 i = -1; bool beast = false, all = false;                         // i: 番号の手がかり (使う前に uid で確かめる) / all: 武器を全部同時に使う
+    u8 shield = 0, bomb = 0, wear[3] = {255, 255, 255}; u16 bombs = 0;   // shield: 材料 / bomb: 爆弾の種類 1..31 / wear: 服・帽子・背中 (255 = なし)
+    u8 split = 0, mimic = 255, view = 0; u16 grow = 0; i32 cool = 0;     // split: 分かれた回数 / mimic: まねている姿 / view: 村の受けとめ (0 まだ 1 守り神 2 怪物) / grow: 育った大きさ / cool: 次に力を使える tick
+    // 授けたときに 1 回だけ計算しておく物 (refreshGift)
+    Item weapon, far; f32 sum = 0, reach = 0;                            // 近い相手・遠い相手に一番合う 1 本 / 全部同時のときの力の合計と届く距離
+    f32 spd = 1, atk = 1, def = 1, vit = 1;                              // 動物の速さ・攻撃・守り・体力の倍率
+    bool armed() const { return !arms.empty(); }
+    bool empty() const { if (!traits.empty() || !arms.empty() || powers || shield || bombs) return false; for (u8 q : wear) if (q != 255) return false; for (i32 u : until) if (u) return false; return true; }
 };
+struct Undo { u32 uid = 0; bool beast = false, had = false; Gift before; };       // 神の手を元に戻すための写し (10 回分)
+struct Charm { u32 uid = 0; i32 until = 0, owner = -1; };                         // 心を通わせた魔物。until の月に元の持ち主へ戻る
+struct Steer { u32 uid = 0; bool beast = false; u8 act = 0; vec2 dir; };          // 乗り移って動かしている相手。act: 1 = 攻撃
+struct GodMark { i32 month = -99999; vec2 at; };                                  // 同じ力の記録を続けて書かないための目印
 
 // ------------------------------------------------------------ 建物と街
 enum BType : u8 { BT_NONE, BT_HOUSE, BT_FAC, BT_WONDER };
@@ -126,6 +137,7 @@ struct City {
     i32 siegeBy = -1, keyBy = -1, lastSettle = 0, lastRebel = 0, plan = 0, planA = 0, famine = 0, plague = 0; f32 siege = 0;   // plan: いまの方針 (文は見せるときに作る)
     f32 quota12 = 0, quotaR = 0; u16 called = 0;                                         // 今年の建て替えと改修の残り枠 (軒)
     u16 automa[8] = {};                                                  // オートマの型ごとの数
+    i32 dark = 0, seen = -99999;                                         // dark: 電気が止まっている月 (この月まで) / seen: 神の力を最後に見た月
     f32 food() const { return res[0] + res[1] + res[2] + res[3]; }
 };
 
@@ -140,7 +152,7 @@ struct Nation {
     // 研究: 5 つの技術で次の Lv を見つける。12 の後は中間の段階、12-5 の後は道と段
     u8 level = 1, step = 0, curTech = 0; u64 techs = 0; f32 study = 0, pace = 1;   // study: いまの研究の進み 0..1 / pace: 先月の速さ (1 = 標準)
     u8 road = 0; u32 tier = 0; std::vector<u8> ways; f32 wfx[WXS] = {};            // 選んだ道, 段, 分かれ道で選んだ枝の並び, 効果の合計
-    f32 gold = 0, tax = .2f, draft = .06f; i8 order = -1; bool patron = false;     // order: 神託で決めた方針
+    f32 gold = 0, tax = .2f, draft = .06f; i8 order = -1; bool patron = false; i32 orderEnd = 0;   // order: 神託で決めた方針 (orderEnd の月まで)
     int pop = 0, soldiers = 0, peak = 0; f32 power = 0, army = 0, econ = 0, share = 0, threat = 0, tired = 0, joy = 60; i32 threatBy = -1, lord = -1, prey = -1, lost = -1;   // prey: 勝てそうな国 / lost: 失った街
     f32 fx[FXS] = {}; std::vector<Why> why; std::vector<f32> hist;                 // hist: 年ごとの人口
     u8 alt[3] = {}, altS[3] = {}; i32 stratSince = 0, lastWar = -99999, lastArmy = -99999, nextThink = 0, lastVote = 0; f32 freeLand = 0;   // 時刻はすべて月
@@ -179,13 +191,14 @@ enum BeastSt : u8 { BS_IDLE, BS_WALK, BS_EAT, BS_FLEE, BS_CHASE, BS_STRIKE, BS_S
 constexpr u16 PF_REBORN = PF_PLOT;                                       // 動物だけの印: 一度よみがえった
 struct Animal {
     vec2 pos, prev, goal; u32 uid = 0; i32 born = 0, target = -1, owner = -1; i16 hp = 1, hpMax = 1, timer = 0; u16 flags = 0, run = 0;   // run: 追いかけた長さ
-    u8 kind = 0, state = 0, dir = 0, anim = 0, hunger = 0, cool = 0, scale = 64, tk = 0;   // owner: 国 (飼いならし・操られ) / tk: 標的の種類 (0 人 1 動物 2 建物 3 地面) / scale: 64 = 1 倍
+    u8 kind = 0, state = 0, dir = 0, anim = 0, hunger = 0, cool = 0, scale = 64, tk = 0, stun = 0;   // owner: 国 (飼いならし・操られ) / tk: 標的の種類 (0 人 1 動物 2 建物 3 地面) / scale: 64 = 1 倍
     bool alive() const { return flags & PF_ALIVE; }
 };
 enum class Sk : u8 { Arrow, Bullet, Shell, Laser, Fireball, Missile, Rock, Ice, Holy, Bomb, COUNT };
 struct Shot { vec3 pos, vel; u8 kind = 0; f32 dmg = 0; i32 nation = -1, owner = -1; f32 life = 1, rad = 0; };
-enum class Hz : u8 { Tornado, Meteor, Quake, BlackHole, Cloud, Storm, Laser, Tsunami, Volcano, Portal, Heal, Virus, Locust, Snow, Acid, Rain, Ash, Quell, Fuse, Boom, COUNT };
-struct Hazard { Hz kind = Hz::Cloud; vec2 pos, vel; f32 life = 0, r = 0, p = 0, z = 0; u32 seed = 0, cause = 0; i32 nation = -1, k = 0; };
+enum class Hz : u8 { Tornado, Meteor, Quake, BlackHole, Cloud, Storm, Laser, Tsunami, Volcano, Portal, Heal, Virus, Locust, Snow, Acid, Rain, Ash, Quell, Fuse, Boom,
+    Mine, Barrel, Mist, Still, Ward, COUNT };                            // ふれると爆発, 転がるたる, 毒の霧, 止まった時間, 守りの結界
+struct Hazard { Hz kind = Hz::Cloud; vec2 pos, vel; f32 life = 0, r = 0, p = 0, z = 0; u32 seed = 0, cause = 0; i32 nation = -1, k = 0; u8 what = 0, size = 3; vec2 to; };   // what: 爆弾の種類 (0 = ただの爆発) / to: もう 1 つの場所
 
 enum class Rm : u8 { Stump, Burnt, Wood, Rubble, Ruin, Big, Bone, COUNT };   // 切り株, 焼けた幹, 木くず, がれき, 廃墟, 高い建物の跡, 骨
 struct Remain { Rm kind = Rm::Rubble; u8 n = 1, size = 1, stage = 1; bool burnt = false, digging = false; i32 x = 0, y = 0, born = 0, city = -1; u16 left[3] = {}; };
@@ -198,7 +211,7 @@ struct FxEv { Ev kind; vec2 pos; f32 z = 0, p = 1; u32 col = 0xffffff; };
 struct Stat1 { i32 year = 0; int pop = 0, beasts = 0, cities = 0, nations = 0, houses = 0, wars = 0, deaths = 0, births = 0, level = 0; };
 
 // 神の操作と設定の変更。受け取った tick の先頭で適用し、同じ物を操作の記録へ書く
-struct Cmd { i64 tick = 0; u16 op = 0; i32 a = 0, b = 0, c = 0; f32 x = 0, y = 0, r = 0; std::string s; };
+struct Cmd { i64 tick = 0; u16 op = 0; i32 a = 0, b = 0, c = 0; f32 x = 0, y = 0, r = 0, x2 = 0, y2 = 0; std::string s; };   // 中身の決まりは powers.h
 
 class Paths;
 struct Cost { f32 wood = 0, stone = 0, metal = 0, goods = 0, parts = 0, rare = 0; Cost operator*(f32 k) const { return {wood * k, stone * k, metal * k, goods * k, parts * k, rare * k}; } };
@@ -212,11 +225,12 @@ public:
     std::vector<Person> P; std::vector<PersonX> X; std::vector<Building> B; std::vector<City> C; std::vector<Nation> N; std::vector<Store> S;
     std::vector<War> wars; std::vector<Army> armies; std::vector<Culture> cultures; std::vector<Religion> religions; std::vector<Animal> A;
     std::vector<Shot> shots; std::vector<Hazard> hazards; std::vector<Remain> remains; std::vector<Ruin> ruins; std::vector<Plot> plots;
-    std::vector<Colony> colonies; std::vector<Jump> jumps; std::map<u32, Gift> gifts;
+    std::vector<Colony> colonies; std::vector<Jump> jumps; std::map<u32, Gift> gifts; std::map<u32, std::string> nick;   // nick: 神がつけた名前
+    std::vector<Undo> undo; std::vector<Charm> charms; Steer steer; GodMark mark_[160];
     std::vector<u16> zone; std::vector<Rel> rel; std::vector<Stat1> hist; History log;
     std::vector<FxEv> fx; bool zoneDirty = true;
 
-    i64 tick = 0; Rng rng; u64 seed = 1; Pace pace = Pace::Normal; Age age = Age::Sun; i32 ageEnd = 0;
+    i64 tick = 0, skyEnd = 0; Rng rng; u64 seed = 1; Pace pace = Pace::Normal; Age age = Age::Sun; i32 ageEnd = 0;
     u8 ruleW[RULES] = {}, ruleR[art::RACES][RULE_LOCAL + 1];
     f32 rainK = 0, rainTo = 0, stormK = 0, warmth = 0, smog = 0, divine[FAITHS] = {};   // rainTo: 雨の強さが近づく先 / warmth: 季節と時代の暖かさ / smog: 世界の汚れ 0..100 / divine: 神の行いの積み重ね。信仰の系統を決める
     int pop = 0, beasts = 0, houses = 0, births = 0, deaths = 0, topLevel = 1, automaN = 0, popCap = 30000, beastCap = 20000; u32 uidNext = 1;
@@ -224,7 +238,8 @@ public:
 
     // ---- 進める
     void create(const GenParams& p, JobSystem& j, const std::function<void(f32, const char*)>& prog, Pace pc = Pace::Normal, int startLv = 1, int people = 300);
-    void step(); void apply(const Cmd& c); void push(const Cmd& c) { queue.push_back(c); }
+    void step(); void push(const Cmd& c) { queue.push_back(c); }
+    void flush();                                                            // たまった命令を今すぐ使う。止めている間に呼んでも、次の step() の先頭で使うのと同じ結果になる
     u64 hash() const;                                                        // 世界の中身の指紋。1 倍と 5 倍、保存の前後を比べる
     void save(ByteWriter& o) const; bool load(ByteReader& r, JobSystem& j);  // 保存は tick が 32 の倍数の所で行う (safePoint)
     bool safePoint() const { return tick % 32 == 0 && queue.empty(); }
@@ -275,7 +290,7 @@ public:
     int add(int i, Mod m) const { return X[(size_t)i].mod[m]; }
     int axisOf(int i, int a) const;                                          // 気質 + 特性
     void refreshLook(int i); void refreshHp(int i, bool heal = false);
-    f32 attackOf(int i) const; f32 armorOf(int i) const; f32 rangeOf(int i) const; f32 speedOf(int i) const; f32 workOf(int i, Job j) const;
+    f32 attackOf(int i, f32 dist = -1) const; f32 armorOf(int i) const; f32 rangeOf(int i) const; f32 speedOf(int i) const; f32 workOf(int i, Job j) const;
     void damage(int i, f32 d, int cause, int byNation = -1, int byPerson = -1);
     void joinCity(int i, int c); void leaveCity(int i); void dropHome(int i); void dropWork(int i); void moveIn(int i, int b);
     void goOut(int i, vec2 at); void goIn(int i, int b); bool go(int i, vec2 to, bool exact = false); void stop(Person& p) { p.pathN = p.pathI = 0; }
@@ -320,6 +335,19 @@ public:
     void explode(vec2 at, f32 r, f32 dmg, int byNation = -1, bool fire = true, f32 dig = 0, bool low = false);
     void clearTile(int tile); void setBiome(int tile, Biome b); void setLand(int tile, int h); void addLava(int tile, int heat = 255); void shove(vec2 at, f32 r, f32 k);
     void hazard(Hz k, vec2 at, f32 life, f32 r, f32 p = 1, vec2 vel = {}, int nation = -1, u32 cause = 0); void changeAge(Age a);
+
+    // ---- 神の力 (powers.cpp, gift.cpp, bombs.cpp)
+    void apply(const Cmd& c); void setSea(int h); int dropPeople(int race, vec2 at, int n); int dropBeasts(int kind, vec2 at, int n); vec2 landSpot(vec2 at, int r) const; bool roomFor(vec2 at) const;
+    std::vector<std::string> tell; void say(const std::string& s) { if (tell.size() < 8) tell.push_back(s); }   // 画面に短く出す言葉 (力が使えなかった理由など)。世界の計算には使わない
+    void witness(vec2 at, f32 r, bool good, int faith, f32 weight, int id, const std::string& name, int big = 0);   // まわりの人の受けとめと、歴史への記録
+    void blast(int kind, vec2 at, int size, int nation = -1, vec2 to = {}); void dropBomb(int kind, vec2 at, int size, int mode, f32 wait, int nation = -1, vec2 to = {});   // 爆弾 1..31。mode: 0 すぐ 1 時間を決めて 2 ふれたら
+    bool give(u32 uid, bool beast, int cls, int id, bool forever = false); void undoGift(); void refreshGift(u32 uid);                   // cls: GiftClass
+    int beastByUid(u32 uid) const; const Item* armOf(const Gift& g, f32 dist) const; int heldKind(int i, f32 dist) const;   // armOf: 相手までの距離に合う 1 本 / heldKind: いま使う武器の絵 (Held)
+    bool on(const Gift& g, int s) const { return g.until[s] < 0 || g.until[s] > month(); }                                  // その状態が続いているか
+    f32 giftSize(u32 uid) const; bool unseen(const Person& p) const; bool unseen(const Animal& a) const;                    // 体の大きさの倍率 / 敵から見えないか
+    std::string beastName(int i) const; std::string beastText(int i) const;                                                 // 動物の名前と「今の様子と理由」
+    std::string audit() const;                                               // つじつまの検査。おかしな所を文で返す (空 = 問題なし)
+
     void emit(Ev k, vec2 p, f32 z = 0, f32 v = 1, u32 col = 0xffffff) { if (fx.size() < 4000) fx.push_back({k, p, z, v, col}); }
     void remain(Rm k, int x, int y, int size, int stage, const u16* left, bool burnt, int city);
     template <class Fn> void nearPeople(vec2 at, f32 r, Fn f) { scanGrid(gridP, nextP, at, r, [&](int i) { const Person& p = P[(size_t)i]; if (p.alive() && !p.inside() && dist2(p.pos, at) <= r * r) f(i); }); }
@@ -361,7 +389,7 @@ private:
     bool pickOrder(int i, Ok kind); void runOrder(const Order& o, int city, bool shown); int nearestFac(int city, int fac, vec2 at) const; void repath(int i); void updateEvac(); void dangerPass(); bool startAct(int i, Act a); bool goShip(vec2 from, vec2 to, Person& p);
     // 戦い (fight.cpp)
     int threatNear(int i, f32 r); bool canWin(int i, int beast) const; void fight(int i);   // canWin: まわりの仲間と合わせて、その獣に勝てそうか
-    void shoot(int i, vec2 to, f32 z, f32 dmg); void updateShots(); void forge(int i); void towers();
+    void shoot(int i, vec2 to, f32 z, f32 dmg); void fire(vec3 a, vec2 to, f32 z, Sk k, f32 dmg, int nation, int owner, f32 rad); void updateShots(); void forge(int i); void towers();
     // 街 (city.cpp, build.cpp)
     void cityMonth(int c); void cityCensus(int c); void cityMake(int c); void cityStore(int c); void cityFlow(int c); void cityJobs(int c); void cityOrders(int c); void cityWorks(int c);
     int houseStage(const City& c, int need) const; f32 facNeed(const City& c, int kind) const; int coresOf(int nation) const; f32 storeGoal(const City& c, int r) const; f32 pileOf(const City& c, int r) const; f32 farmFeed(const Building& q, int lv) const;
@@ -389,11 +417,15 @@ private:
     void cityHerd(int c); void wildMonth(); void stockWorld(); void wildGoals(); void wildCount(); int wildKind(int tile, Rng& r) const; int herdAt(int kind, vec2 at, int n);   // 家畜の世話, 野生の群れの入れかわり
     i32 kindN_[art::BEASTS] = {}, foes_ = 0; f32 kindGoal_[art::BEASTS] = {};   // 野生の動物の種類ごとの数と、この世界に合う数。foes_: 人をおそう魔物の数
     void updateHazards(); void updateFire(); void updateLand(); void updateWeather(); void naturalEvents(); void updateRemains(); void takeLapse();
-    void bolt(vec2 at, f32 dmg, int nation = -1); bool hazardStep(Hazard& h); void disaster(); void monstersCome(); void bossCome(); void digMonth(); void lavaStep(); void seasonIce(); f32 burnable(int tile) const; std::vector<int> buildsIn(vec2 at, f32 r) const;
+    void bolt(vec2 at, f32 dmg, int nation = -1, bool god = false); void giftTick(); void giftMonth(); void steerTick(); void steerEnd(); void usePower(const Cmd& c); void rulePower(const Cmd& c); std::vector<int> folkIn(vec2 at, f32 r); f32 gspd(const Animal& a) const { if (!(a.flags & PF_GIFT)) return 1.f; const Gift* g = gift(a.uid); return g ? g->spd : 1.f; }
+    void dropArms(vec2 at, const Gift& g, int city); int splitPerson(int i); int splitBeast(int i); bool warded(vec2 at) const; void judge(int i); bool throwBomb(u32 uid, vec2 from, vec2 to, int nation);
+    bool bombStep(Hazard& h); void runFrom(int i, vec2 at); void siegeBomb(Army& a); void bridgeOver(vec2 at, f32 r, vec2 to, bool god); void swapLand(vec2 a, vec2 b, f32 r); int booms_ = 0;   // booms_: この tick に起きた爆弾の数
+    bool hazardStep(Hazard& h); void disaster(); void monstersCome(); void bossCome(); void digMonth(); void lavaStep(); void seasonIce(); f32 burnable(int tile) const; std::vector<int> buildsIn(vec2 at, f32 r) const;
 };
 
 struct VehDef { f32 speed, atk, armor, range, breakB; };                    // 歩きの何倍, 攻撃の倍率, 守り, 届く距離, 建物をこわす力
 const VehDef& vehDef(int v);
+art::Held weaponLook(int kind); f32 weaponReach(int kind); Sk weaponShot(int kind);   // 武器の種類 0..12 の絵, 届く距離, 飛ぶ物
 u32 nationColor(int k);
 constexpr bool nearDoor(vec2 p, vec2 d) { return (p.x - d.x) * (p.x - d.x) + (p.y - d.y) * (p.y - d.y) < 2.2f; }
 

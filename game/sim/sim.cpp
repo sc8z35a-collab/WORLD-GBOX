@@ -12,7 +12,7 @@ Sim::~Sim() { delete paths; }
 // 途中で場所が動くと困るので、入れ物の大きさは先に決めておく
 void Sim::reserveAll() {
     popCap = w.w <= 256 ? 10000 : (w.w <= 576 ? 30000 : 50000); beastCap = clamp((int)((i64)w.w * w.h / 80), 600, 20000);
-    const size_t p = (size_t)((f32)popCap * 1.15f) + 1000; P.reserve(p); X.reserve(p); A.reserve((size_t)beastCap + 512); B.reserve(24000); C.reserve(4096); N.reserve(MAXN); S.reserve(12000);
+    const size_t p = (size_t)((f32)popCap * 1.15f) + 1000; P.reserve(p); X.reserve(p); A.reserve((size_t)beastCap + 512); B.reserve(30000); C.reserve(4096); N.reserve(MAXN); S.reserve(12000);
     armies.reserve(400); plots.reserve(1024); cultures.reserve(256); religions.reserve(200); colonies.reserve(512); wars.reserve(512); hazards.reserve(256); shots.reserve(3000); ruins.reserve(200);
     gw = w.w / GC + 1; gh = w.h / GC + 1; gridP.assign((size_t)(gw * gh), -1); gridA.assign((size_t)(gw * gh), -1);
 }
@@ -54,19 +54,24 @@ void Sim::worldTick(int m) {                  // 世界全体の月ごとの仕�
         case 8: if (moy() == 0) yearly(); break;
         case 9: if (moy() == 0 && year() % log.lapseEvery == 0) takeLapse(); break;
         case 10: if (moy() == 0 && year() % 5 == 0) sweep(); break;
+        case 11: giftMonth(); break;
         default: break;
     }
 }
 
+void Sim::flush() {
+    if (queue.empty()) return; std::vector<Cmd> q; q.swap(queue); for (Cmd& c : q) { c.tick = tick; apply(c); done.push_back(std::move(c)); }
+    if (done.size() > 24000) done.erase(done.begin(), done.begin() + 4000);   // 操作の記録は、新しい 2 万件だけ残す
+}
 void Sim::step() {
     const f64 t0 = nowSec(); f64 a = t0; auto lap = [&](f32& to) { const f64 b = nowSec(); to = to * .95f + (f32)((b - a) * 1000.) * .05f; a = b; if (yield) { yield(); a = nowSec(); } };
+    flush();
     if (regDirty && tick % 32 == 0) paths->rebuild();
     if (tick % 4 == 0) rebuildGrid();
-    if (!queue.empty()) { std::vector<Cmd> q; q.swap(queue); for (Cmd& c : q) { c.tick = tick; apply(c); done.push_back(std::move(c)); } }
     const int m = (int)(tick % MONTH);
-    updateWeather(); if (!hazards.empty()) updateHazards(); if (tick % 4 == 0) updateFire(); updateLand(); if (!shots.empty()) updateShots(); towers(); lap(perf.env);
+    booms_ = 0; updateWeather(); if (!hazards.empty()) updateHazards(); if (tick % 4 == 0) updateFire(); updateLand(); if (!shots.empty()) updateShots(); towers(); lap(perf.env);
     updateOut(); lap(perf.people);
-    updateAnimals(); lap(perf.animals);
+    updateAnimals(); if (steer.uid) steerTick(); if (!gifts.empty() && tick % 16 == 0) giftTick(); lap(perf.animals);
     for (size_t i = (size_t)m; i < P.size(); i += (size_t)MONTH) if (P[i].alive()) personMonth((int)i);
     lap(perf.monthly);
     for (size_t c = 0; c < C.size(); c++) if (C[c].alive && (int)(c * 37 % MONTH) == m) cityMonth((int)c);
@@ -127,6 +132,7 @@ u64 Sim::hash() const {
     for (const City& c : C) { one(c.alive); if (c.alive) { mix(c.res, sizeof(c.res)); one(c.gold); one(c.pop); one(c.level); one(c.loyalty); } }
     for (const Nation& n : N) { one(n.alive); if (n.alive) { one(n.study); one(n.gold); one(n.level); one(n.techs); } }
     for (const Building& b : B) { one(b.type); if (b.type) { one(b.hp); one(b.stage); one(b.folk); one(b.prog); } }
+    for (const auto& [id, g] : gifts) { one(id); one(g.powers); mix(g.traits.data(), g.traits.size()); one(g.arms.size()); one(g.cool); one(g.grow); } for (const Hazard& z : hazards) { one(z.kind); one(z.pos); one(z.life); } one(shots.size());
     for (const LogRec& r : log.rec) { one(r.id); one(r.kind); } return h;
 }
 

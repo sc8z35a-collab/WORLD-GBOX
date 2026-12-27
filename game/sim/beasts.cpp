@@ -46,14 +46,13 @@ void Sim::damageAnimal(int i, f32 dmg, int byPerson, int byNation) {
     const BeastDef& d = beastDef(a.kind);
     if (a.flags & PF_GIFT) {
         if (beastStatus(a, ST_GUARD)) return;
-        const Gift* g = gift(a.uid); if (g && g->shield) dmg *= .5f;
-        if (beastPower(a, 13)) dmg *= .4f;    // 硬い殻
+        if (const Gift* g = gift(a.uid)) { dmg /= g->def; if (g->shield) dmg *= .5f; if (g->powers >> 13 & 1) dmg *= .4f; }   // 盾, 硬い殻
     }
     a.hp = (i16)tmax(-1, (int)a.hp - (int)tmax(1.f, dmg)); if (dmg > 3) emit(Ev::Hit, a.pos, d.size * .5f);
     if (a.hp <= 0) { killAnimal(i, byPerson); return; }
     if (byPerson < 0 || !P[(size_t)byPerson].alive() || a.state == BS_POSSESS) return;
     if (a.state == BS_CHASE || a.state == BS_STRIKE) { if (a.tk != 0 && rng.chance(.5f)) { a.tk = 0; a.target = byPerson; a.run = 0; } return; }
-    const bool mean = !(d.flags & BF_GENTLE) && ((d.flags & (BF_MONSTER | BF_CARN)) || d.dmg >= 10);
+    const bool mean = (!(d.flags & BF_GENTLE) && ((d.flags & (BF_MONSTER | BF_CARN)) || d.dmg >= 10)) || beastStatus(a, ST_BRAVE) || ((a.flags & PF_GIFT) && gift(a.uid) && gift(a.uid)->armed());
     if (!mean) { fleeFrom(i, P[(size_t)byPerson].pos); return; }
     chaseStart(i, 0, byPerson);
     if (d.flags & BF_HERD) nearAnimals(a.pos, 7, [&](int j) { Animal& q = A[(size_t)j]; if (j != i && q.kind == a.kind && q.owner == a.owner && q.state <= BS_FLEE) chaseStart(j, 0, byPerson); });
@@ -66,6 +65,7 @@ void Sim::killAnimal(int i, int byPerson) {
     if ((kind == K(Beast::Phoenix) || beastPower(a, 12)) && !(a.flags & PF_REBORN)) {   // 一度だけよみがえる
         a.flags |= PF_REBORN; a.hp = (i16)(a.hpMax * 6 / 10); a.state = BS_IDLE; a.timer = 40; emit(Ev::Fire, at, 1.5f, 3); emit(Ev::Ring, at, .2f, 2, 0xffb040); return;
     }
+    if ((a.flags & PF_GIFT) && a.hunger <= 11 && splitBeast(i)) return;   // 「分かれる」
     a.flags &= (u16)~PF_ALIVE; beasts--; if (a.owner < 0) kindN_[kind]--;
     emit(Ev::Death, at, .4f, d.size, 0xb0a898);
     const int t = w.clampAt((int)at.x, (int)at.y);
@@ -84,7 +84,8 @@ void Sim::killAnimal(int i, int byPerson) {
             if (d.flags & BF_BOSS && rule(RU_HERO) != 2) crownHero(byPerson);
         }
     }
-    gifts.erase(a.uid); const u8 scale = a.scale; const i32 owner = a.owner; a.flags = 0; freeA.push_back(i);
+    Gift left; if (a.flags & PF_GIFT) if (const Gift* g = gift(a.uid)) left = *g;
+    gifts.erase(a.uid); const u8 scale = a.scale; const i32 owner = a.owner; a.flags = 0; freeA.push_back(i); if (left.armed()) dropArms(at, left, cityNear(at, 30));
     if (kind == K(Beast::Slime) && scale > 32) for (int k = 0; k < 2; k++) {   // 分かれて増える
         const int q = spawnAnimal(kind, at + vec2{rng.range(-.8f, .8f), rng.range(-.6f, .6f)}, 1, owner); if (q < 0) break;
         Animal& b = A[(size_t)q]; b.scale = (u8)(scale * 7 / 10); b.hp = b.hpMax = (i16)tmax(8, d.hp * b.scale / 100); b.timer = 12;
@@ -105,22 +106,22 @@ bool Sim::beastCan(const Animal& a, const BeastDef& d, vec2 q) const {
     const int x = (int)q.x, y = (int)q.y; if (q.x < 1 || q.y < 1 || x >= w.w - 1 || y >= w.h - 1) return false;
     if ((d.flags & BF_AIR) || beastPower(a, 0)) return true;
     const int t = w.at(x, y); const size_t k = (size_t)t;
-    if (d.flags & BF_WATER) return w.water(t) && !(w.flags[k] & TF_ICE);
+    if ((d.flags & BF_WATER) && w.water(t)) return !(w.flags[k] & TF_ICE); if ((d.flags & BF_WATER) && !beastPower(a, 6)) return false;
     if (!fiery(a.kind) && ((w.flags[k] & TF_LAVA) || w.fire[k])) return false;
-    const bool swims = (d.flags & BF_AMPHI) || a.kind == K(Beast::Hydra) || beastPower(a, 1);
+    const bool swims = (d.flags & BF_AMPHI) || a.kind == K(Beast::Hydra) || beastPower(a, 1), dig = beastPower(a, 6);   // 水中で息をする, 地中を進む
     if (d.flags & BF_BOSS) return swims || !w.deep(t);
-    if (w.occ[k] && !beastPower(a, 6)) return false;
-    return w.land(t) || (swims && w.water(t));
+    if (w.occ[k] && !dig) return false;
+    return w.land(t) || (swims && w.water(t)) || (dig && !w.water(t) && !(w.flags[k] & TF_LAVA));
 }
 
 bool Sim::stepAnimal(int i) {                 // 自分だけを動かす。次に考える番なら true
-    Animal& a = A[(size_t)i]; a.prev = a.pos; if (!a.alive()) return false;
+    Animal& a = A[(size_t)i]; a.prev = a.pos; if (!a.alive()) return false; if (a.stun) { a.stun--; return false; }
     if (a.cool) a.cool--;
     if (a.timer > 0) a.timer--;
     if (a.state == BS_IDLE || a.state == BS_EAT || a.state == BS_STRIKE || a.state == BS_SLEEP) return a.timer <= 0;
     const BeastDef& d = beastDef(a.kind); if ((a.flags & PF_GIFT) && beastStatus(a, ST_SLEEP)) return false;
-    f32 s = d.speed * (a.state == BS_FLEE ? 1.12f : (a.state == BS_CHASE || a.state == BS_POSSESS ? 1.f : (a.state == BS_RAID ? .7f : .42f)));
-    const int here = w.clampAt((int)a.pos.x, (int)a.pos.y); if (!(d.flags & (BF_AIR | BF_WATER | BF_AMPHI)) && w.water(here)) s *= .55f;
+    f32 s = d.speed * gspd(a) * (a.state == BS_FLEE ? 1.12f : (a.state == BS_CHASE || a.state == BS_POSSESS ? 1.f : (a.state == BS_RAID ? .7f : .42f)));
+    const int here = w.clampAt((int)a.pos.x, (int)a.pos.y); if (!(d.flags & (BF_AIR | BF_WATER | BF_AMPHI)) && w.water(here) && !beastPower(a, 0) && !beastPower(a, 1)) s *= .55f;
     const vec2 v = a.goal - a.pos; const f32 l = length(v); if (l <= s + .02f) { a.timer = 0; return true; }
     const vec2 u = v / l; vec2 q = a.pos + u * s;
     if (!beastCan(a, d, q)) {                 // 左右によける
@@ -155,11 +156,11 @@ int Sim::buildNear(vec2 at, int r, int maxLv) const {   // いちばん近い建
     return best;
 }
 int Sim::manNear(const Animal& a, f32 r) const {   // おそえる人。飼われた魔物は戦争の相手だけをねらう
-    int best = -1; f32 bd = r * r;
+    int best = -1; f32 bd = r * r; if ((a.flags & PF_GIFT) && a.owner < 0 && !(beastDef(a.kind).flags & BF_GENTLE)) if (const Gift* g = gift(a.uid); g && g->view == 1) return -1;   // 守り神は人をおそわない
     const_cast<Sim*>(this)->nearPeople(a.pos, r, [&](int j) {
         const Person& p = P[(size_t)j]; if (p.flags & PF_ABOARD) return;
         if (a.owner >= 0 && !atWar(a.owner, p.nation)) return;
-        if ((p.flags & PF_GIFT) && (status(p, ST_HIDE) || status(p, ST_GUARD))) return;
+        if ((p.flags & PF_GIFT) && (unseen(p) || status(p, ST_GUARD))) return;
         const f32 d = dist2(a.pos, p.pos); if (d < bd) { bd = d; best = j; }
     });
     return best;
@@ -172,7 +173,7 @@ int Sim::preyNear(int i, f32 r) const {
         if ((e.flags & BF_CARN) && e.size > d.size * .75f) return;
         if ((e.flags & BF_AIR) && !(d.flags & BF_AIR)) return;
         if (((e.flags & BF_WATER) != 0) != ((d.flags & BF_WATER) != 0) && !(d.flags & (BF_AMPHI | BF_AIR))) return;
-        if (beastStatus(q, ST_HIDE)) return;
+        if (unseen(q) || beastStatus(q, ST_GUARD)) return;
         const f32 k = dist2(a.pos, q.pos) * ((e.flags & BF_GENTLE) ? 3.f : 1.f); if (k < bd) { bd = k; best = j; }
     });
     return best;
@@ -180,7 +181,7 @@ int Sim::preyNear(int i, f32 r) const {
 
 // ------------------------------------------------------------ 逃げる・追う・おそう
 void Sim::fleeFrom(int i, vec2 from) {
-    Animal& a = A[(size_t)i]; if (a.state == BS_POSSESS) return;
+    Animal& a = A[(size_t)i]; if (a.state == BS_POSSESS || beastStatus(a, ST_BRAVE)) return;   // 勇気をもらった者は逃げない
     const BeastDef& d = beastDef(a.kind); vec2 u = normalize(a.pos - from + vec2{.01f, .02f}); a.state = BS_FLEE; a.target = -1; a.timer = 26;
     for (int k = 0; k < 5; k++) { const vec2 g = a.pos + turn(u, (f32)((k + 1) / 2) * (k & 1 ? .7f : -.7f) + rng.range(-.25f, .25f)) * 9.f; if (beastCan(a, d, g)) { a.goal = g; return; } }
     a.goal = a.pos + u * 3.f;
@@ -210,7 +211,13 @@ void Sim::beastShot(const Animal& a, vec2 to, Sk k, f32 dmg, f32 rad) {
 
 void Sim::strike(int i, vec2 to) {
     Animal& a = A[(size_t)i]; const BeastDef& d = beastDef(a.kind); const bool gun = d.flags & BF_SHOOT; const int t = a.target;
-    f32 dm = (f32)d.dmg * (f32)a.scale / 64.f * rng.range(.75f, 1.25f); if (a.flags & PF_GIFT) { const Gift* g = gift(a.uid); if (g && g->weapon.has()) dm += itemPower(E_WEAPON, g->weapon) * 2; if (beastStatus(a, ST_BIG)) dm *= 2.5f; if (beastStatus(a, ST_SMALL)) dm *= .5f; }
+    f32 dm = (f32)d.dmg * (f32)a.scale / 64.f * rng.range(.75f, 1.25f); bool venom = false;
+    if (a.flags & PF_GIFT) if (const Gift* g = gift(a.uid)) { dm = dm * g->atk + (g->all ? g->sum : (g->weapon.has() ? itemPower(E_WEAPON, g->weapon) : 0.f)) * 2; venom = g->powers >> 5 & 1; }   // 遠くへ届く武器は giftTick が自動で撃つ
+    if (a.tk < 2) {                           // 「毒の体」と「雷をまとう」: おそった側にも、おそわれた側にも効く
+        const bool gifted = t >= 0 && ((a.tk == 0 ? P[(size_t)t].flags : A[(size_t)t].flags) & PF_GIFT); const Gift* g = gifted ? gift(a.tk == 0 ? P[(size_t)t].uid : A[(size_t)t].uid) : nullptr;
+        if (g && (g->powers >> 5 & 1) && !beastStatus(a, ST_GUARD)) { a.stun = (u8)tmax<int>(a.stun, d.flags & BF_BOSS ? 6 : 24); a.hp = (i16)tmax(1, (int)a.hp - a.hpMax / 8 - 3); emit(Ev::Curse, a.pos, .5f, .8f, 0x90e060); }
+        if (venom) { dm += 3; if (a.tk == 0) { if (!status(P[(size_t)t], ST_GUARD)) P[(size_t)t].stun = (u8)tmax<int>(P[(size_t)t].stun, 14); } else if (!beastStatus(A[(size_t)t], ST_GUARD)) A[(size_t)t].stun = (u8)tmax<int>(A[(size_t)t].stun, beastDef(A[(size_t)t].kind).flags & BF_BOSS ? 4 : 18); }
+    }
     a.cool = (u8)(gun ? 28 : 17); a.state = BS_STRIKE; a.timer = 6; a.dir = std::fabs(to.x - a.pos.x) > std::fabs(to.y - a.pos.y) ? (to.x > a.pos.x ? 2 : 3) : (to.y > a.pos.y ? 1 : 0);
     if (gun) beastShot(a, to, a.kind == K(Beast::Imp) ? Sk::Fireball : (a.kind == K(Beast::Lich) ? Sk::Ice : (a.kind == K(Beast::Seraph) ? Sk::Holy : Sk::Laser)), 0, 0);
     if (a.tk == 0) {
@@ -237,6 +244,7 @@ void Sim::chaseStep(int i) {
     else if (a.tk == 1) { ok = t >= 0 && t < (int)A.size() && A[(size_t)t].alive(); if (ok) { tp = A[(size_t)t].pos; rad = beastDef(A[(size_t)t].kind).size * .4f; } }
     else { ok = t >= 0 && t < (int)B.size() && B[(size_t)t].type; if (ok) { tp = B[(size_t)t].mid(); rad = (f32)B[(size_t)t].size * .72f; } }
     const f32 reach = (d.flags & BF_SHOOT ? 7.f : .5f + d.size * .45f) + rad, d2 = ok ? dist2(tp, a.pos) : 1e9f;
+    if (ok && a.tk == 0 && (P[(size_t)t].flags & PF_GIFT) && unseen(P[(size_t)t])) ok = false; if (ok && a.tk == 1 && (A[(size_t)t].flags & PF_GIFT) && unseen(A[(size_t)t])) ok = false;   // 見えなくなった
     if (!ok || d2 > 25 * 25 || ++a.run > (d.flags & BF_MONSTER ? 220 : 70)) { a.state = BS_IDLE; a.target = -1; a.timer = (i16)rng.irange(20, 60); return; }
     if (d2 > reach * reach) {
         a.state = BS_CHASE; a.goal = tp; a.timer = 4;
@@ -353,13 +361,14 @@ void Sim::bossThink(int i) {
     Animal& a = A[(size_t)i]; const BeastDef& d = beastDef(a.kind); constexpr int WAKE = 18, REST = 120; const int age0 = (month() - a.born) % (WAKE + REST);
     if (age0 >= WAKE && a.owner < 0) { if (a.state != BS_SLEEP) noteW(LK_CUSTOM, 3, a.pos, -1, cityNear(a.pos, 120), std::string("巨大な") + d.name + "が深い眠りについた"); a.state = BS_SLEEP; a.timer = 200; a.target = -1; a.hp = (i16)tmin<int>(a.hpMax, a.hp + a.hpMax / 60 + 1); return; }
     if (a.state == BS_SLEEP) { a.state = BS_IDLE; note(LK_BOSS, 4, a.pos, -1, -1, cityNear(a.pos, 120), -1, -1, a.kind); }
+    f32 mighty = 1; if (a.flags & PF_GIFT) if (const Gift* g = gift(a.uid)) { if (on(*g, ST_SLEEP)) { a.timer = 60; return; } mighty = g->atk * (1.f + (g->all ? g->sum : (g->weapon.has() ? itemPower(E_WEAPON, g->weapon) : 0.f)) * .01f); }
     a.timer = 8; const f32 r = d.size * .5f + 1.6f; const vec2 front = a.pos; vec2 to = a.goal; bool hit = false;
     if (!a.cool) {                            // まわりをまとめてなぎはらう
-        nearPeople(front, r + 1.4f, [&](int j) { if (a.owner >= 0 && !atWar(a.owner, P[(size_t)j].nation)) return; to = P[(size_t)j].pos; hit = true; damage(j, (f32)d.dmg * rng.range(.6f, 1.2f) * 12.f / (12.f + armorOf(j)), CA_BEAST); if (P[(size_t)j].alive()) scare(j, i); });
-        nearAnimals(front, r + .6f, [&](int j) { if (j != i && !(beastDef(A[(size_t)j].kind).flags & BF_BOSS)) damageAnimal(j, d.dmg); });
+        nearPeople(front, r + 1.4f, [&](int j) { if (a.owner >= 0 && !atWar(a.owner, P[(size_t)j].nation)) return; to = P[(size_t)j].pos; hit = true; damage(j, (f32)d.dmg * mighty * rng.range(.6f, 1.2f) * 12.f / (12.f + armorOf(j)), CA_BEAST); if (P[(size_t)j].alive()) scare(j, i); });
+        nearAnimals(front, r + .6f, [&](int j) { if (j != i && !(beastDef(A[(size_t)j].kind).flags & BF_BOSS)) damageAnimal(j, (f32)d.dmg * mighty); });
         int done[4] = {-1, -1, -1, -1}, n = 0; const int most = rule(RU_RAID) == 0 && rule(RU_BEASTBREAK) == 0 ? 4 : 0;
         for (int g = 0; g < 14 && n < most; g++) { const vec2 q = front + vec2{rng.range(-r, r), rng.range(-r * .7f, r * .7f)}; if (!w.in((int)q.x, (int)q.y)) continue; const u32 o = w.occ[(size_t)w.at((int)q.x, (int)q.y)]; if (!o) continue; const int b = (int)o - 1; if (std::find(done, done + n, b) != done + n || (a.owner >= 0 && !atWar(a.owner, C[(size_t)B[(size_t)b].city].nation))) continue; done[n++] = b; to = B[(size_t)b].mid(); hit = true; }
-        for (int k = 0; k < n; k++) if (B[(size_t)done[k]].type) damageBuilding(done[k], 1500.f * rng.range(.8f, 1.2f), fiery(a.kind), true, a.owner);
+        for (int k = 0; k < n; k++) if (B[(size_t)done[k]].type) damageBuilding(done[k], 1500.f * tmin(4.f, mighty) * rng.range(.8f, 1.2f), fiery(a.kind), true, a.owner);
         if (!(d.flags & BF_WATER)) for (int g = 0; g < 6; g++) { const int t = w.clampAt((int)(front.x + rng.range(-r, r)), (int)(front.y + rng.range(-r, r) * .6f)); if (!w.occ[(size_t)t]) breakTile(i, t); }
         if (hit) { a.cool = 34; a.state = BS_STRIKE; a.timer = 14; a.dir = std::fabs(to.x - a.pos.x) > std::fabs(to.y - a.pos.y) ? (to.x > a.pos.x ? 2 : 3) : (to.y > a.pos.y ? 1 : 0); emit(Ev::Dust, front, .2f, 2.4f); }
     }
@@ -374,7 +383,17 @@ void Sim::bossThink(int i) {
 
 void Sim::animalThink(int i) {
     Animal& a = A[(size_t)i]; const BeastDef& d = beastDef(a.kind);
-    if (a.flags & PF_GIFT) { if (beastStatus(a, ST_SLEEP)) { a.state = BS_IDLE; a.timer = 60; return; } if (beastPower(a, 11)) a.hp = (i16)tmin<int>(a.hpMax, a.hp + a.hpMax / 12 + 1); }
+    if (a.flags & PF_GIFT) if (const Gift* g = gift(a.uid)) {
+        if (on(*g, ST_SLEEP)) { a.state = BS_IDLE; a.timer = 60; return; } if (g->powers >> 11 & 1) a.hp = (i16)tmin<int>(a.hpMax, a.hp + a.hpMax / 12 + 1);
+        if (on(*g, ST_FEAR) && a.state != BS_POSSESS && !(d.flags & BF_BOSS)) {   // 恐れ: 近くの人や動物から逃げる
+            f32 bd = 49; vec2 from; bool any = false; nearPeople(a.pos, 7, [&](int j) { const f32 q = dist2(P[(size_t)j].pos, a.pos); if (q < bd) { bd = q; from = P[(size_t)j].pos; any = true; } }); nearAnimals(a.pos, 7, [&](int j) { const f32 q = dist2(A[(size_t)j].pos, a.pos); if (j != i && A[(size_t)j].kind != a.kind && q < bd) { bd = q; from = A[(size_t)j].pos; any = true; } });
+            if (any) { fleeFrom(i, from); return; } if (a.state == BS_CHASE || a.state == BS_STRIKE || a.state == BS_RAID) { a.state = BS_IDLE; a.target = -1; a.timer = 20; return; }
+        } else if ((g->armed() || on(*g, ST_BRAVE) || g->view == 1) && a.state <= BS_EAT && !(d.flags & BF_BOSS)) {   // 武器や勇気をもらった者と守り神は、敵に立ち向かう
+            int best = -1, tk = 1; f32 bd = 90; if (g->view != 2 && !((d.flags & BF_MONSTER) && a.owner < 0 && g->view != 1)) nearAnimals(a.pos, 9.5f, [&](int j) { if (j == i || !hostile(A[(size_t)j], a.owner) || unseen(A[(size_t)j]) || (beastDef(A[(size_t)j].kind).flags & BF_BOSS)) return; const f32 q = dist2(A[(size_t)j].pos, a.pos); if (q < bd) { bd = q; best = j; } });
+            if (a.owner >= 0) nearPeople(a.pos, 9.5f, [&](int j) { const Person& p = P[(size_t)j]; if (!atWar(a.owner, p.nation) || (p.flags & PF_ABOARD) || unseen(p) || (p.job != (u8)Job::Soldier && p.act != (u8)Act::Fight)) return; const f32 q = dist2(p.pos, a.pos); if (q < bd) { bd = q; best = j; tk = 0; } });
+            if (best >= 0) { chaseStart(i, tk, best); return; }
+        }
+    }
     if (a.state == BS_POSSESS) { a.timer = 4; return; }
     if (!(d.flags & BF_BOSS) && !beastCan(a, d, a.pos)) {   // 埋まった・おぼれた・打ち上げられた
         const int t = w.clampAt((int)a.pos.x, (int)a.pos.y); const bool burn = w.flags[(size_t)t] & TF_LAVA || w.fire[(size_t)t];

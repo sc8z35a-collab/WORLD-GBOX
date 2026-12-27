@@ -301,7 +301,7 @@ void Sim::nationMonth(int ni) {
     Nation& n = N[(size_t)ni]; if (!n.alive) return;
     if (n.cities.empty()) { bool host = false; for (auto& a : armies) host |= a.alive && a.nation == ni && !a.men.empty(); if (!host) endNation(ni, 0); return; }
     if (n.capital < 0 || !C[(size_t)n.capital].alive || C[(size_t)n.capital].nation != ni) { int bp = -1; for (int c : n.cities) if (C[(size_t)c].pop > bp) { bp = C[(size_t)c].pop; n.capital = c; } }
-    if (!valid(n.ruler) || P[(size_t)n.ruler.i].nation != ni) succession(ni);
+    if (!valid(n.ruler) || P[(size_t)n.ruler.i].nation != ni) succession(ni); if (n.order >= 0 && month() > n.orderEnd) { n.order = -1; n.nextThink = month(); }   // 神託の期限が切れて、また自分で考える
     n.tired = tmax(0.f, n.tired - .75f); n.gold *= .997f; if (n.lord >= 0) { if (!N[(size_t)n.lord].alive) n.lord = -1; else { const f32 t = n.gold * .02f; n.gold -= t; N[(size_t)n.lord].gold += t; } }
     for (int c : n.cities) if (n.gold > 40 && C[(size_t)c].gold < 20) { const f32 g = tmin(n.gold * .1f, 10.f + (f32)C[(size_t)c].pop * .2f); n.gold -= g; C[(size_t)c].gold += g; }   // 国庫から貧しい街へ
     research(ni); faithMonth(ni); if (month() % YM == ni % YM) nationYear(ni); if (!n.alive) return;

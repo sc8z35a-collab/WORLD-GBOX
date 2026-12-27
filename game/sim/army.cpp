@@ -84,7 +84,7 @@ void Sim::marchMen(Army& a) {                 // 兵は、先頭の足あとの�
     const int n = (int)a.men.size(), wid = a.mode ? 2 : clamp((int)std::sqrt((f32)n * .5f), 2, 7); const f32 gy = a.mode == 2 ? 3.2f : (a.mode ? 2.4f : .85f), gx = a.mode ? 2.4f : .8f; int slot = 0; const bool ship = a.mode == 2;
     auto free = [&](vec2 q) { if (!w.in((int)q.x, (int)q.y)) return false; const int t = w.at((int)q.x, (int)q.y); return ship ? w.water(t) : w.land(t); };
     for (int i : a.men) {
-        Person& p = P[(size_t)i]; if (p.flags & PF_ABOARD) { p.pos = p.prev = a.pos; continue; } if (p.at >= 0 || p.act != (u8)Act::March) { if (p.at < 0) slot++; continue; }
+        Person& p = P[(size_t)i]; if (p.flags & PF_ABOARD) { p.pos = p.prev = a.pos; continue; } if (p.at >= 0 || p.act != (u8)Act::March || p.stun) { if (p.at < 0) slot++; if (p.stun) p.prev = p.pos; continue; }
         const int s = slot++; if (p.pathI < p.pathN) { if (dist2(p.pos, a.pos) < 30) stop(p); else continue; }
         const f32 back = ((f32)(s / wid) + .6f) * gy; const int tn = (int)a.trail.size(), k = tn - 1 - (int)(back * 2.f); vec2 c, d;
         if (tn < 3) { d = a.step; c = a.pos - d * back; } else if (k < 1) { d = normalize(a.trail[1] - a.trail[0] + vec2{1e-4f, 0}); c = a.trail[0] + d * ((f32)k * .5f); } else { d = normalize(a.trail[(size_t)tmin(tn - 1, k + 1)] - a.trail[(size_t)(k - 1)] + vec2{1e-4f, 0}); c = a.trail[(size_t)k]; }
@@ -149,7 +149,7 @@ void Sim::capture(int ci, int nn, int ai) {
 }
 void Sim::siegeTick(int ai) {                 // 8 tick ごと: 守る人が少なければ、少しずつ街を押さえる
     Army& a = armies[(size_t)ai]; const int ti = a.target; City& c = C[(size_t)ti]; const vec2 m{(f32)c.cx + .5f, (f32)c.cy + .5f}; int atk = 0, def = 0, giants = 0;
-    nearPeople(m, 16.f + (f32)c.size * 2, [&](int i) { const Person& p = P[(size_t)i]; const bool arm = p.job == (u8)Job::Soldier || p.job == (u8)Job::Guard || (p.flags & PF_MILITIA) || p.act == (u8)Act::Fight; if (!arm) return; if (ally(p.nation, a.nation)) atk++; else if (atWar(p.nation, a.nation)) def++; }); giants = c.automa[7];
+    nearPeople(m, 16.f + (f32)c.size * 2, [&](int i) { const Person& p = P[(size_t)i]; const bool arm = p.job == (u8)Job::Soldier || p.job == (u8)Job::Guard || (p.flags & PF_MILITIA) || p.act == (u8)Act::Fight; if (!arm || p.stun) return; if (ally(p.nation, a.nation)) atk++; else if (atWar(p.nation, a.nation)) def++; }); giants = c.dark > month() ? 0 : c.automa[7];
     if (atk > 0) { c.siegeBy = a.nation; if (c.keyBy >= 0 && ally(c.keyBy, a.nation)) { c.keyBy = -1; c.siege = tmax(c.siege, 45.f); emit(Ev::Ring, gate(c), 1, 1.6f, N[(size_t)a.nation].col0); }   // 門が内側から開く
          if ((f32)atk > (f32)def * 1.4f + (f32)giants * 5.f) { const f32 k = clamp((f32)atk / (8.f + (f32)c.pop * .025f), .35f, 2.6f) / (1.f + .12f * (f32)c.fac[F_TOWER]) / N[(size_t)c.nation].fxOf(FX_DEF); c.siege += k * mul(a.general.i >= 0 && valid(a.general) ? a.general.i : a.men[0], M_SIEGE); } else c.siege = tmax(0.f, c.siege - .5f); }
     if (c.siege >= 100) { capture(ti, a.nation, ai); return; }
@@ -160,7 +160,7 @@ void Sim::siegeTick(int ai) {                 // 8 tick ごと: 守る人が少�
 void Sim::armyTick(int ai) {
     Army& a = armies[(size_t)ai]; const int n = (int)a.men.size(); const bool settle = a.state == AR_SETTLE;
     if (!n) { a.alive = false; if (settle && a.target >= 0 && C[(size_t)a.target].alive && C[(size_t)a.target].folk.empty()) razeCity(a.target); return; }
-    const int phase = (int)((tick + ai * 5) & 15);
+    const int phase = (int)((tick + ai * 5) & 15); int still = 0; for (int i : a.men) still += P[(size_t)i].stun > 0; if (still * 2 > n) return;   // 半分より多くがしびれていたら、動かずに待つ
     if (phase == 0 && a.mode == 2) {          // 船が足りなくなったら、乗りきれない人は海に投げ出される
         int ships = 0; for (int i : a.men) ships += P[(size_t)i].veh > 0; if (ships * SEAT < n) { std::vector<i32> over; int seat = ships * SEAT - ships; for (int i : a.men) if ((P[(size_t)i].flags & PF_ABOARD) && --seat < 0) over.push_back(i); if (!ships && !over.empty()) { P[(size_t)over.back()].flags &= (u16)~PF_ABOARD; P[(size_t)over.back()].veh = (u8)(1 + (int)Vehicle::Raft); over.pop_back(); } for (int i : over) if (rng.chance(.5f)) kill(i, CA_WATER, -1, -1); if (a.men.empty()) return; }
     }
@@ -183,7 +183,7 @@ void Sim::armyTick(int ai) {
             break; }
         case AR_SIEGE: {
             if (a.target < 0 || !C[(size_t)a.target].alive || C[(size_t)a.target].nation == a.nation || !atWar(C[(size_t)a.target].nation, a.nation)) { if (!nextTarget(ai)) { a.state = AR_BACK; a.route.clear(); a.at = 0; } break; }
-            if ((phase & 7) == 0) siegeTick(ai); if (!armies[(size_t)ai].alive || armies[(size_t)ai].men.empty()) return; Army& q = armies[(size_t)ai]; if (phase == 0 && ((tick >> 4) & 7) == 0 && q.target >= 0) alarm(q.target, q.men[0]);
+            if ((phase & 7) == 0) siegeTick(ai); else if (phase == 4) siegeBomb(armies[(size_t)ai]); if (!armies[(size_t)ai].alive || armies[(size_t)ai].men.empty()) return; Army& q = armies[(size_t)ai]; if (phase == 0 && ((tick >> 4) & 7) == 0 && q.target >= 0) alarm(q.target, q.men[0]);
             if (phase == 3 && q.state == AR_SIEGE && q.target >= 0 && (tick >> 4) % 5 == 0) { const City& c = C[(size_t)q.target]; const vec2 t{(f32)c.cx + rng.range(-6, 6), (f32)c.oy + rng.range(-3, 0)}; if (passable(0, (int)t.x, (int)t.y) && paths->clear(q.pos, t)) { q.step = normalize(t - q.pos + vec2{1e-4f, 0}); q.pos = t; q.trail.clear(); } }   // 街の中で陣を動かす
             if (++q.wait > 5 * MONTH) { q.state = AR_BACK; q.route.clear(); q.at = 0; }
             break; }
