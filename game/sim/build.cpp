@@ -157,10 +157,11 @@ void Sim::removeBuilding(int b, bool rubble, int cause) {
     }
     if (rubble && !ev.who.empty()) { ev.harm = tmin(.6f, .10f + .010f * (f32)q.floors); evac_.push_back(std::move(ev)); }
     if (q.done && q.type == BT_FAC && c.fac[q.kind] > 0) c.fac[q.kind]--; if (c.hall == b) c.hall = -1; std::erase(c.bld, b);
+    int spark = -1;                           // 火は片づけた後に付ける (先に付けると、この建物をもう一度こわしてしまう)
     if (q.store >= 0) {                       // こわれると、中のたくわえも全部なくなる
         Store& s = S[(size_t)q.store]; if (rubble) {
             if (q.kind == F_STORE) { f32 lost = 0; for (int r = 0; r < RES; r++) { c.res[r] = tmax(0.f, c.res[r] - (f32)s.amt[r]); lost += (f32)s.amt[r]; } if (lost > (f32)c.pop * .5f) note(LK_STORELOST, 2, q.mid(), c.nation, -1, ci, -1, -1, (i32)lost); }
-            else { const int f = q.kind == F_WATER ? FL_WATER : (q.kind == F_BATTERY ? FL_ELEC : FL_GAS); const bool full = s.amt[0] * 5 > s.cap; c.flow[f] = tmax(0.f, c.flow[f] - (f32)s.amt[0]); if (full) { if (f == FL_WATER) hazard(Hz::Rain, q.mid(), 60, 4); else if (f == FL_GAS) hazard(Hz::Boom, q.mid(), 6, 5, 160); else ignite(w.clampAt(q.x + 2, q.y + 2), 60); } }
+            else { const int f = q.kind == F_WATER ? FL_WATER : (q.kind == F_BATTERY ? FL_ELEC : FL_GAS); const bool full = s.amt[0] * 5 > s.cap; c.flow[f] = tmax(0.f, c.flow[f] - (f32)s.amt[0]); if (full) { if (f == FL_WATER) hazard(Hz::Rain, q.mid(), 60, 4); else if (f == FL_GAS) hazard(Hz::Boom, q.mid(), 6, 5, 160); else spark = w.clampAt(q.x + 2, q.y + 2); } }
         }
         s = {}; freeS.push_back(q.store); q.store = -1;
     }
@@ -171,7 +172,7 @@ void Sim::removeBuilding(int b, bool rubble, int cause) {
     } else {                                  // ていねいな解体: 材料の一部が戻る
         const int lv = STAGE_DEF[q.stage].lv; const f32 back = lv <= 2 ? .2f : (lv == 3 ? .4f : (lv <= 5 ? .5f : (lv <= 7 ? .45f : (lv <= 9 ? .4f : .35f)))); c.res[R_WOOD] += (f32)q.left[0] * back; c.res[R_STONE] += (f32)q.left[1] * back; c.res[R_IRON] += (f32)q.left[2] * back;
     }
-    q = {}; freeB.push_back(b);
+    q = {}; freeB.push_back(b); if (spark >= 0) ignite(spark, 60);
 }
 
 void Sim::evacuate(int b, f32 harm) {         // 火が出たら、中の人は外へ逃げる
