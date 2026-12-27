@@ -37,9 +37,9 @@ bool Paths::clear(vec2 a, vec2 b) const {
     return true;
 }
 
-int Paths::local(vec2 a, vec2 b, bool water, u16* px, u16* py, int cap) {
+int Paths::local(vec2 a, vec2 b, bool water, u16* px, u16* py, int cap, int lane) {
     const World& w = s_.w; int ax = (int)a.x, ay = (int)a.y, bx = (int)b.x, by = (int)b.y; if (!w.in(ax, ay) || !w.in(bx, by)) return 0;
-    count++;
+    Lane& L = lane_[(size_t)lane]; auto& stamp_ = L.stamp; auto& g_ = L.g; auto& from_ = L.from; auto& gen_ = L.gen; auto& heap_ = L.heap;
     int x0 = clamp((ax + bx) / 2 - WIN / 2, 0, tmax(0, w.w - WIN)), y0 = clamp((ay + by) / 2 - WIN / 2, 0, tmax(0, w.h - WIN));
     if (std::abs(ax - bx) > WIN - 8 || std::abs(ay - by) > WIN - 8) return 0;
     if (stamp_.empty()) { stamp_.assign(WIN * WIN, 0); g_.resize(WIN * WIN); from_.resize(WIN * WIN); }
@@ -72,12 +72,13 @@ int Paths::local(vec2 a, vec2 b, bool water, u16* px, u16* py, int cap) {
     return n;
 }
 
-bool Paths::regions(vec2 a, vec2 b, bool water, std::vector<ivec2>& out) {
-    const World& w = s_.w; out.clear(); if (s_.regDirty || reg_.empty()) rebuild();
+bool Paths::regions(vec2 a, vec2 b, bool water, std::vector<ivec2>& out, int lane) {
+    const World& w = s_.w; out.clear(); if (reg_.empty()) return false;
+    Lane& L = lane_[(size_t)lane]; auto& rs_ = L.rs; auto& rg_ = L.rg; auto& rf_ = L.rf; auto& rgen_ = L.rgen; auto& heap_ = L.heap;
     if (!w.in((int)a.x, (int)a.y) || !w.in((int)b.x, (int)b.y)) return false;
     u32 s = reg_[(size_t)w.at((int)a.x, (int)a.y)], t = reg_[(size_t)w.at((int)b.x, (int)b.y)]; u8 want = water ? 2 : 1;
     if (kind_[s] != want || kind_[t] != want || comp_[s] != comp_[t]) return false;
-    if (rs_.size() < kind_.size()) { rs_.assign(kind_.size(), 0); rg_.resize(kind_.size()); rf_.resize(kind_.size()); rgen_ = 0; }
+    if (rs_.size() != kind_.size()) { rs_.assign(kind_.size(), 0); rg_.resize(kind_.size()); rf_.resize(kind_.size()); rgen_ = 0; }
     rgen_++; heap_.clear(); auto h = [&](u32 r) { return std::hypot((f32)cen_[r].x - b.x, (f32)cen_[r].y - b.y); };
     rs_[s] = rgen_; rg_[s] = 0; rf_[s] = -1; heap_.push_back({-h(s), (i32)s}); bool ok = false;
     while (!heap_.empty()) {

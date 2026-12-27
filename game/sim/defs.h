@@ -1,4 +1,5 @@
-// 世界のきまりの定義表 (種族・特性・職業・資源・技術・生き物・法則・時代)
+// 世界のきまりの定義表 (時間・種族・住まい・施設・資源・技術・生き物・時代)
+// 特性・くわだて・ルール・道の一覧は assets/data にあり、data.h で読む
 #pragma once
 #include "game/art/art_ids.h"
 #include "game/world/world.h"
@@ -13,9 +14,32 @@ using art::Race;
 using art::Vehicle;
 using art::Wonder;
 
-constexpr int YEAR = 240;          // 1 年の tick 数 (等速で 24 秒)
-constexpr int DAY = 2400;          // 昼夜ひとめぐりの tick 数
-constexpr int MAX_LEVEL = art::HOUSE_LEVELS;
+// ---- 時間 ----
+constexpr int MONTH = 250;         // 1 か月 (昼夜 1 回)。1 倍で 25 秒
+constexpr int YEAR = 3000;         // 1 年。1 倍で 5 分
+constexpr int YM = 12;             // 1 年の月数。0..2 春 3..5 夏 6..8 秋 9..11 冬
+constexpr int RACE_N = 7;          // 初めから生まれる種族 (オートマは入らない)
+constexpr int MAX_LEVEL = 12;
+enum class Pace : u8 { Short, Normal, Long };                  // 発展の長さ
+constexpr f32 PACE_K[3] = {1.f / 3.f, 1.f, 10.f / 3.f};
+extern const char* const PACE_NAME[3];
+
+// ---- 住まいの段階 (V2 の 28 + 12-2..12-5) ----
+constexpr int STAGES = 32;
+struct StageDef { u8 lv, step; const char* name; u8 floors; u16 cap; u8 months; };   // months: 新しく建てる月数 (標準)
+extern const StageDef STAGE_DEF[STAGES + 1];                   // 1..32
+constexpr int STAGE0[MAX_LEVEL + 2] = {0, 1, 2, 3, 4, 5, 8, 12, 15, 19, 22, 25, 28, 33};   // 各 Lv の最初の段階
+constexpr int stepsOf(int lv) { return STAGE0[lv + 1] - STAGE0[lv]; }
+constexpr int stageOf(int lv, int step) { return STAGE0[lv] + (step < stepsOf(lv) ? step : stepsOf(lv) - 1); }
+std::string stageTag(int stage);                               // "5-2" のような書き方
+extern const u8 FLOOR_MAX[MAX_LEVEL + 1];                      // 建てられる階の上限
+extern const u16 HARD[MAX_LEVEL + 1];                          // 材料の強さ
+constexpr int ERAS = 9;                                        // 公共施設の 9 時代
+constexpr int eraOf(int stage) { return stage <= 2 ? 0 : (stage <= 7 ? 1 : (stage <= 9 ? 2 : (stage <= 11 ? 3 : (stage <= 14 ? 4 : (stage <= 18 ? 5 : (stage <= 21 ? 6 : (stage <= 27 ? 7 : 8))))))); }
+constexpr int ERA_LV[ERAS] = {1, 3, 6, 6, 7, 8, 9, 10, 12};    // その時代の材料の強さに使う Lv
+constexpr int ERA_FLOORS[ERAS] = {1, 2, 2, 3, 4, 6, 10, 14, 20};
+extern const char* const ERA_NAME[ERAS];
+constexpr int artTier(int era) { return era <= 0 ? 0 : (era == 1 ? 1 : (era <= 5 ? 2 : 3)); }   // いまある 4 枚の絵のどれを使うか
 
 // ---- 能力値 ----
 enum Stat : u8 { S_STR, S_INT, S_CHA, S_DEX, S_VIT, STATS };                 // 力・知・魅・敏・体
@@ -29,28 +53,13 @@ struct RaceDef {
     const char* name; const char* note;
     i8 stat[STATS];        // 基準 10 からの差
     i8 axis[AXES];         // 気質の中心
-    f32 life, fert, speed; // 寿命, 出生率, 足の速さ
+    u8 adult; f32 life, fert, speed;   // 大人になる年, 平均の寿命, 子の授かりやすさ, 足の速さ
     u32 biomes;            // 好むバイオーム (ビット)
     u8 like;               // 得意な技能
     u8 skin0, skinN, hair0, hairN;  // 共通パレットの範囲
     u32 col;               // 種族の代表色
 };
 const RaceDef& raceDef(int r);
-
-// ---- 特性 (64 種) ----
-enum class Tr : u8 {
-    Strong, Swift, Giant, Tiny, Tough, Frail, Keen, Beauty, Fertile, Barren, Regen, Ageless,
-    Genius, Bright, Dull, Diligent, Lazy, Curious, Ambitious, Gentle, Hothead, Calm, Brave, Coward, Greedy, Generous, Honest, Cunning,
-    Social, Loner, Devout, Skeptic, Optimist, Gloomy, Envious, Charisma, Tactician, Pacifist, Warlike, Glutton, Adventurer, Inventor,
-    Trader, Artisan, GreenThumb, BeastFriend, Healer, Lucky, Unlucky,
-    Blessed, Cursed, Undying, Plague, Rotting, Mad, Chosen, Hero, Seer, Mage, FireProof, FrostProof, Cyborg, Scarred, Royal,
-    COUNT
-};
-constexpr int TRAITS = (int)Tr::COUNT;
-static_assert(TRAITS <= 64);
-struct TraitDef { const char* name; const char* note; i8 good; f32 spawn, inherit; i8 stat[STATS]; i8 axis[AXES]; f32 life; };
-const TraitDef& traitDef(int t);
-constexpr u64 trb(Tr t) { return 1ull << (int)t; }
 
 // ---- 資源 ----
 enum Res : u8 { R_GRAIN, R_FRUIT, R_MEAT, R_FISH, R_WOOD, R_STONE, R_COPPER, R_IRON, R_COAL, R_GOLD, R_GEM, R_MYTHRIL, R_URANIUM, R_GOODS, R_TOOLS, R_MEDICINE, R_ALE, R_PARTS, RES };
@@ -64,14 +73,25 @@ constexpr int JOBS = (int)Job::COUNT;
 struct JobDef { const char* name; const char* icon; u8 skill, stat; Outfit cloth; i8 hat; Held tool; };
 extern const JobDef JOB_DEF[JOBS];
 
-// ---- 建物 ----
-struct CivicDef { const char* names[4]; const char* icon; u8 minLv; u16 popPer; u8 maxN; f32 wood, stone, metal, goods; u8 jobs; Job job; const char* note; };
-extern const CivicDef CIVIC_DEF[art::CIVICS];
-extern const char* const HOUSE_NAME[MAX_LEVEL + 1];
-extern const u8 HOUSE_CAP[MAX_LEVEL + 1];
-extern const char* const LEVEL_NAME[MAX_LEVEL + 1];   // 文明の段階
+// ---- 公共施設。0..16 は art::Civic と同じ番号 ----
+enum Fac : u8 { F_HALL, F_STORE, F_MARKET, F_WORKSHOP, F_BARRACKS, F_TEMPLE, F_SCHOOL, F_TAVERN, F_CLINIC, F_FARM, F_MINE, F_LUMBER, F_DOCK, F_TOWER, F_POWER, F_PARK, F_BANK, F_STATION, F_WATER, F_BATTERY, F_GAS, FACS };
+struct FacDef {
+    const char* name[ERAS]; const char* icon; const char* note;
+    u8 minStage; u16 popPer; u8 maxN;      // 使える段階, 何人に 1 軒, 上限
+    f32 size;                              // 材料の量 (同じ時代の家 1 軒を 1 とする)
+    u8 jobs; Job job;                      // 働き口と職
+};
+extern const FacDef FAC_DEF[FACS];
+extern const char* const LEVEL_NAME[MAX_LEVEL + 1];            // 文明の段階
 struct WonderDef { const char* name; const char* note; u8 minLv; };
 extern const WonderDef WONDER_DEF[art::WONDERS];
+
+// ---- たくわえ (施設 1 つの上限。V2 の表) ----
+extern const i32 STORE_CAP[MAX_LEVEL + 1], WATER_CAP[MAX_LEVEL + 1], ELEC_CAP[MAX_LEVEL + 1], GAS_CAP[MAX_LEVEL + 1];
+extern const u16 STORE_FOLK[MAX_LEVEL + 1];                    // 代表的な街の人数
+extern const f32 STORE_ROT[MAX_LEVEL + 1];                     // 1 か月に傷む割合
+extern const f32 RES_SHARE[2][18];                             // 置き場の分け方 (Lv5 まで / Lv6 から)
+extern const u16 FARM_FEED[STAGES + 1];                        // 農場 1 軒が養う人数
 
 // ---- 技術 (12 段階 x 5) ----
 enum Fx : u8 { FX_FARM, FX_WOOD, FX_MINE, FX_CRAFT, FX_TRADE, FX_LORE, FX_BUILD, FX_HEALTH, FX_ATK, FX_DEF, FX_SPEED, FX_SAIL, FX_FAITH, FX_JOY, FX_FISH, FXS };
@@ -102,16 +122,6 @@ struct Item { u8 kind = 0, mat = 0, qual = 0, mod = 0; bool has() const { return
 std::string itemName(int slot, const Item& it);
 f32 itemPower(int slot, const Item& it);
 extern const char* const MAT_NAME[13];
-
-// ---- 世界の法則 ----
-enum class Law : u8 {
-    Hunger, Aging, Births, Expansion, War, Rebellion, Diplomacy, Alliance, Vassal, Trade, Migration, Tech, LimitBreak, Culture, Religion, Heroes,
-    Plague, Animals, Hunting, Monsters, Boss, Growth, Spread, BiomeSpread, BlightSpread, Seasons, DayNight, Weather, Ages, Disaster, Quake, Meteor, Tornado, Volcano, Fire, LavaFlow, Decay, Nukes,
-    COUNT
-};
-constexpr int LAWS = (int)Law::COUNT;
-struct LawDef { const char* name; const char* note; const char* icon; bool on; };
-extern const LawDef LAW_DEF[LAWS];
 
 // ---- 世界の時代 ----
 enum class Age : u8 { Sun, Bounty, Rain, Heat, Dusk, Ice, Eclipse, Stars, Storm, Calm, COUNT };
