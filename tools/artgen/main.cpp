@@ -131,6 +131,32 @@ int groundSheet(int argc, char** argv, JobSystem& js) {
     return 0;
 }
 
+// 遠景 (1 タイル = 1 画素以下) で使う平均色を C++ の表として書き出す
+int avgTable(const char* out, JobSystem& js) {
+    using namespace art;
+    auto avgSprite = [](int id) {
+        Grid g; buildSprite(g, id, 12); SpriteImg s; RenderOpts o = spriteOpts(id, false); o.ppt = 12; render(g, o, s);
+        f32 r = 0, gg = 0, b = 0, n = 0;
+        for (size_t i = 0; i < s.A.size(); i++) if ((s.A[i] >> 24) > 100) { f32 nx = (f32)(s.B[i] & 255) / 127.5f - 1, ny = (f32)((s.B[i] >> 8) & 255) / 127.5f - 1, nz = std::sqrt(tmax(0.f, 1 - nx * nx - ny * ny)), w = .15f + nz; r += srgbToLin((f32)(s.A[i] & 255) / 255.f) * w; gg += srgbToLin((f32)((s.A[i] >> 8) & 255) / 255.f) * w; b += srgbToLin((f32)((s.A[i] >> 16) & 255) / 255.f) * w; n += w; }
+        if (n <= 0) return 0u;
+        auto q = [&](f32 v) { return (u32)clamp((int)(linToSrgb(v / n) * 255.f + .5f), 0, 255); };
+        return q(r) << 16 | q(gg) << 8 | q(b);
+    };
+    std::vector<u32> gr(GROUNDS), tr(TREES), pr(PROPS), ho(RACES * HOUSE_LEVELS), ci(RACES * CIVICS * CIVIC_TIERS), wo(WONDERS);
+    js.parallelFor(GROUNDS, 1, [&](int a, int e, int) { for (int i = a; i < e; i++) { std::vector<u32> A, B; groundTexture((Ground)i, 256, 16, false, A, B); f32 r = 0, g = 0, b = 0; for (u32 c : A) { r += srgbToLin((f32)(c & 255) / 255.f); g += srgbToLin((f32)((c >> 8) & 255) / 255.f); b += srgbToLin((f32)((c >> 16) & 255) / 255.f); } f32 n = (f32)A.size(); auto q = [&](f32 v) { return (u32)clamp((int)(linToSrgb(v / n) * 255.f + .5f), 0, 255); }; gr[(size_t)i] = q(r) << 16 | q(g) << 8 | q(b); } });
+    js.parallelFor(TREES, 1, [&](int a, int e, int) { for (int i = a; i < e; i++) tr[(size_t)i] = avgSprite(sprTree(i, 0)); });
+    js.parallelFor(PROPS, 1, [&](int a, int e, int) { for (int i = a; i < e; i++) pr[(size_t)i] = avgSprite(sprProp((Prop)i)); });
+    js.parallelFor((int)ho.size(), 1, [&](int a, int e, int) { for (int i = a; i < e; i++) ho[(size_t)i] = avgSprite(sprHouse(i / HOUSE_LEVELS, i % HOUSE_LEVELS + 1, 0)); });
+    js.parallelFor((int)ci.size(), 1, [&](int a, int e, int) { for (int i = a; i < e; i++) ci[(size_t)i] = avgSprite(CIVIC_BASE + i); });
+    js.parallelFor(WONDERS, 1, [&](int a, int e, int) { for (int i = a; i < e; i++) wo[(size_t)i] = avgSprite(sprWonder((Wonder)i)); });
+    FILE* f = fopen(out, "wb"); if (!f) fatal("open %s", out);
+    fprintf(f, "// 自動生成: artgen avg。素材の平均色 (0xRRGGBB)\n#pragma once\n#include \"engine/core/base.h\"\n\nnamespace gb::art {\n");
+    auto dump = [&](const char* n, const std::vector<u32>& v) { fprintf(f, "constexpr u32 %s[%zu] = {", n, v.size()); for (size_t i = 0; i < v.size(); i++) fprintf(f, "%s0x%06x,", i % 16 ? " " : "\n    ", v[i]); fprintf(f, "\n};\n"); };
+    dump("AVG_GROUND", gr); dump("AVG_TREE", tr); dump("AVG_PROP", pr); dump("AVG_HOUSE", ho); dump("AVG_CIVIC", ci); dump("AVG_WONDER", wo);
+    fprintf(f, "}  // namespace gb::art\n"); fclose(f);
+    return 0;
+}
+
 int iconSheet(const char* out, int size, JobSystem& js) {
     int n = iconCount(), cols = 24, rows = (n + cols - 1) / cols;
     Img o; o.init(cols * (size + 4), rows * (size + 4), 0xff4a3c34u);
@@ -200,6 +226,7 @@ int main(int argc, char** argv) {
     if (cmd == "sheet") return sheet(argc, argv, js);
     if (cmd == "ground") return groundSheet(argc, argv, js);
     if (cmd == "unit") return unitSheet(argc, argv, js);
+    if (cmd == "avg") return avgTable(argv[2], js);
     if (cmd == "iconsheet") return iconSheet(argv[2], argc > 3 ? atoi(argv[3]) : 72, js);
 #ifndef ARTGEN_STUB
     if (cmd == "pack") return packAtlas(argv[2], argc > 3 && atoi(argv[3]), js);
