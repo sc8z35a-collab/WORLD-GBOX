@@ -6,7 +6,7 @@
 
 namespace gb {
 
-constexpr int CHUNK = 32, ZONE = 4;
+constexpr int ZONE = 4;             // 領土の単位 (タイル)
 constexpr int SEA0 = 100;          // 標準の海面
 constexpr int H_HILL = 150, H_MOUNT = 188, H_PEAK = 224;
 

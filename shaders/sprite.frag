@@ -26,7 +26,7 @@ void main() {
         else if (code < 96u) alb = mix(alb, unpackRgb(T.team[vI.y & 2047u].y) * (l * 1.9), .9);
         else if (code < 104u) alb = unpackRgb(T.pal[(vI.x >> 16) & 255u]) * (l * 1.9);
         else if (code < 112u) alb = unpackRgb(T.pal[vI.x >> 24]) * (l * 1.9);
-        else if (code < 128u) { alb *= vec3(1.) + (vec3(vZ.w, fract(vZ.w * 7.), fract(vZ.w * 13.)) - .5) * vec3(.34, .22, .24); alb = mix(alb, F.leaf.rgb * (l * 2.6) * (.8 + .4 * vZ.w), F.leaf.a * step(0., vZ.w)); }
+        else if (code < 128u) { alb *= vec3(.82, .85, .80) + (vec3(vZ.w, fract(vZ.w * 7.), fract(vZ.w * 13.)) - .5) * vec3(.30, .20, .20); alb = mix(alb, F.leaf.rgb * (l * 2.6) * (.8 + .4 * vZ.w), F.leaf.a * step(0., vZ.w)); }
         else {
             uint k = code & 127u;
             if (k < 8u) { emis = 2.4; ecol = alb; }
@@ -38,7 +38,7 @@ void main() {
         }
     }
     uint fx = vI.z;
-    float sn = float(fx & 15u) / 15., bu = float((fx >> 4) & 15u) / 15.;
+    float sn = snowAt(float(fx & 15u) / 15.), bu = float((fx >> 4) & 15u) / 15.;
     float z = b.b * vZ.y, wz = vZ.x + z; vec2 w = vec2(vP.x, vP.y - wz);
     if (sn > 0.) { float g = texelFetch(tNoise, ivec2(floor(vec2(vT.x, vT.y) * (feat(F_HD) ? .5 : 1.))) & 255, 0).r; float k = smoothstep(1.02 - sn * .72, 1.12 - sn * .72, n.z + g * .22) ; alb = mix(alb, vec3(.86, .92, .98), k * .95); emis *= 1. - k; }
     if (bu > 0.) { alb = mix(alb, vec3(.018, .016, .015), bu * .85); emis *= 1. - bu; }

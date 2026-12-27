@@ -93,7 +93,6 @@ private:
 
     VkDescriptorSetLayout setL0_ = VK_NULL_HANDLE, setL1_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_[gfx::FRAMES]{};
-    VkDescriptorSet set0_ = VK_NULL_HANDLE;
     VkPipelineLayout pl_ = VK_NULL_HANDLE;
     VkSampler sNear_ = VK_NULL_HANDLE, sLin_ = VK_NULL_HANDLE, sRep_ = VK_NULL_HANDLE;
     enum P { P_HEIGHT, P_HSTAT, P_HDYN, P_SWEEP, P_AO, P_LIGHT, P_SSTAT, P_SDYN, P_RSTAT, P_RDYN, P_TERRAIN, P_PART, P_BDOWN, P_BUP, P_COMP, P_UI, P_COUNT };

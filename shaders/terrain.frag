@@ -25,20 +25,20 @@ Surf ground(uint layer, vec2 w, bool cliff) {
 }
 
 vec3 water(vec2 w, vec2 P, vec4 aux, uint gid, float sh, vec3 lm) {
-    float d = aux.r, shore = aux.g * 16.;           // 深さ 0..1, 岸からの距離 (タイル)
+    float d = aux.r, shore = max(0., (aux.g - .50196) * 31.875);  // 深さ 0..1, 岸からの距離 (タイル)
     float t = F.time.y;
     vec2 wv = floor(w * 16.) / 16.; if (F.view.z > 20.) wv = w;
     vec4 n0 = textureLod(sampler2D(tNoise, sRep), wv * .055 + vec2(t * .010, t * .006), 0.), n1 = textureLod(sampler2D(tNoise, sRep), wv * .145 + vec2(-t * .013, t * .017), 0.);
     vec2 sl = (vec2(n0.g, n0.b) + vec2(n1.b, n1.g) - 1.) * .55;
     // 海底 (浅いほど見える)
-    vec3 deepC = mix(vec3(.010, .055, .150), vec3(.006, .030, .095), sat(d * 1.4 - .4)), midC = vec3(.018, .180, .300), shalC = vec3(.080, .420, .440);
+    vec3 deepC = mix(vec3(.008, .060, .170), vec3(.004, .030, .105), sat(d * 1.4 - .4)), midC = vec3(.010, .170, .300), shalC = vec3(.045, .360, .400);
     deepC = mix(deepC, F.tint.rgb * .08, F.tint.a * .5);
     vec3 col = d < .30 ? mix(shalC, midC, smoothstep(0., .30, d)) : mix(midC, deepC, smoothstep(.30, .95, d));
     if (d < .55) {
         Surf f = ground(gid == G_REEF ? G_REEF : G_SEABED, w + sl * .10, false);
         float ca = feat(F_WATER) ? pow(sat(1. - abs(n0.a + n1.a - 1.) * 5.), 3.) * .55 : 0.;
-        vec3 fl = f.alb * vec3(.62, .95, .98) * (1. + ca);
-        col = mix(fl * vec3(.55, .86, .88), col, smoothstep(-.10, .42, d));
+        vec3 fl = f.alb * vec3(.20, .62, .66) * (1. + ca);
+        col = mix(fl, col, smoothstep(-.06, .34, d));
     }
     vec3 n = normalize(vec3(sl * (feat(F_WATER) ? .62 : .35), 1.));
     float nl = max(0., dot(n, F.sun.xyz));
@@ -56,10 +56,10 @@ vec3 water(vec2 w, vec2 P, vec4 aux, uint gid, float sh, vec3 lm) {
     // 岸の波。岸からの距離を時間でずらして線にする
     float fw = noiseAt(ivec2(floor(w * 16.))).r, wob = n0.g * 1.6;
     float ph = shore * 1.15 - t * .22 + wob, band = fract(ph);
-    float line = smoothstep(.80, .97, band) * (1. - smoothstep(.97, 1., band)) * sat(1.25 - shore * .36);
-    float edge = smoothstep(.55, .12, shore + (fw - .5) * .30 + sin(t * .35 + wob * 4.) * .10);
+    float line = smoothstep(.84, .97, band) * (1. - smoothstep(.97, 1., band)) * sat(1.10 - shore * .40);
+    float edge = smoothstep(.42, .08, shore + (fw - .5) * .26 + sin(t * .35 + wob * 4.) * .10);
     float foam = max(step(.42, line * (.55 + fw * .8)), step(.5, edge + (fw - .5) * .3));
-    if (shore < 3.6) c = mix(c, (F.sunCol.rgb * F.sun.w * sh * .75 + F.amb.rgb * 1.1 + lm) * vec3(.86, .95, .97), foam * .72);
+    if (shore < 3.6) c = mix(c, (F.sunCol.rgb * F.sun.w * sh * .75 + F.amb.rgb * 1.1 + lm) * vec3(.86, .95, .97), foam * .58);
     if (F.weather.x > .01) { float rp = noiseAt(ivec2(floor(w * 16.)) + ivec2(floor(F.time.x * 9.) * 37.)).r; c += step(.985 - F.weather.x * .03, rp) * (F.amb.rgb * .9 + F.sunCol.rgb * F.sun.w * .2); }
     return c;
 }
@@ -108,7 +108,7 @@ void main() {
             float sh = sunShadow(w, 0., .06) * cs;
             col = water(w, P, aux, gid, sh, lm);
         } else {
-            Surf s; float hf = P.y - e0;
+            Surf s; float hf = P.y - e0, wash = 0.;
             uint gi = T.ground[gid];
             if (top) {
                 s = ground(gid, w, false);
@@ -123,15 +123,21 @@ void main() {
                 else s.alb *= mix(.58, 1.05, sat((z - (z - hf)) / max(z, .3)));
             }
             // 積雪・焦げ・濡れ
-            float sn = aux.b * 1.25 - (top ? (1. - s.h) * .28 : .45) - nz.r * .16;
+            float sn = snowAt(aux.b) * 1.25 - (top ? (1. - s.h) * .28 : .45) - nz.r * .16;
             if (sn > 0.) { float k = smoothstep(0., .16, sn); vec3 sc = vec3(.84, .90, .97) * (.92 + nz.g * .12); s.alb = mix(s.alb, sc, k * .94); s.rough = mix(s.rough, .55, k); s.n = normalize(mix(s.n, top ? vec3(0, 0, 1) : s.n, k * .5)); }
             float bu = sat(aux.a * 1.3 - nz.g * .35); s.alb = mix(s.alb, vec3(.020, .017, .016), bu * .82);
             float spec = (1. - s.rough) * .55;
             if (F.misc.z > .01) { s.alb *= 1. - F.misc.z * .28 * s.rough; spec = max(spec, F.misc.z * .35 * smoothstep(.45, .25, s.h)); }
-            // 水辺の湿った帯
-            if (top && aux.g < .5 && z < .30 * F.amb.w) s.alb *= mix(1., .72, smoothstep(.10, .0, aux.g));
+            // 水辺: 湿った帯と、寄せては返す波
+            float inland = max(0., (.50196 - aux.g) * 31.875);
+            if (top && inland < 2. && z < .30) {
+                float reach = .34 + .30 * sin(F.time.y * .32 + (ns.g + nz.g * .3) * 6.), fr = inland - reach + (nz.r - .5) * .22;
+                s.alb *= mix(1., .66, smoothstep(1.35, .35, inland)); spec = max(spec, .35 * smoothstep(1.1, .3, inland));
+                wash = step(fr, 0.) * (.35 + .65 * step(-.16 - nz.r * .12, fr)) * step(.3, nz.r + (1. - inland));
+            }
             float zz = top ? z : hf, sh = sunShadow(top ? w : vec2(w.x, w.y - .06), zz, top ? .07 : .12) * cs, ao = skyAo(top ? w : vec2(w.x, w.y - .15), zz);
             if (feat(F_RELIEF) && top) sh *= mix(1., smoothstep(.05, .55, s.h + .18), .35);
+            if (wash > 0.) s.alb = mix(s.alb, vec3(.78, .90, .93), wash * .8);
             col = shade(s.alb, s.n, sh, ao, lm, spec, s.rough) + s.alb * s.emis * (gid == G_LAVA ? 5.5 * (.8 + .35 * sin(F.time.x * 1.3 + ns.b * 20.)) : 3.2);
         }
     }

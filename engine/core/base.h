@@ -36,6 +36,7 @@ using f64 = double;
 #define GB_LIKELY(x) __builtin_expect(!!(x), 1)
 #define GB_UNLIKELY(x) __builtin_expect(!!(x), 0)
 
+constexpr int CHUNK = 32;  // 地図の更新・描画の単位 (タイル)
 constexpr f32 PI = 3.14159265358979f;
 constexpr f32 TAU = 6.28318530717959f;
 

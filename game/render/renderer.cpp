@@ -450,7 +450,7 @@ void Renderer::fillFrame(const Scene& sc, u32 rw, u32 rh) {
     u.brush = {sc.brush.pos.x, sc.brush.pos.y, sc.brush.radius, (f32)sc.brush.shape}; u.brushCol = col(sc.brush.col);
     for (int i = 0; i < 4; i++) u.shock[i] = {sc.shocks[(size_t)i].pos.x, sc.shocks[(size_t)i].pos.y, sc.shocks[(size_t)i].radius, sc.shocks[(size_t)i].strength};
     constexpr vec4 INV[4] = {{1, 0, 0, 1}, {0, 1, -1, 0}, {-1, 0, 0, -1}, {0, -1, 1, 0}};
-    u.swap = INV[swap_.valid() ? swap_.rot : 0]; u.misc = {e.windowOn, 0, e.wet, 0};
+    u.swap = INV[swap_.valid() ? swap_.rot : 0]; u.misc = {e.windowOn, 0, e.wet, e.snowLine};
     u.cfg[0] = pack_->h.groundTiles; u.cfg[1] = pack_->h.size; u.cfg[2] = (u32)sc.overlay.selected;
     RingAlloc a = dev_.ring(sizeof u, dev_.caps.uboAlign); std::memcpy(a.p, &u, sizeof u); uboOff_ = a.off;
     a = dev_.ring(sizeof tabPal_ + sizeof tabTeam_ + 256, dev_.caps.ssboAlign); tabOff_ = a.off;

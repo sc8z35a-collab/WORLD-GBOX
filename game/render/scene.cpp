@@ -18,9 +18,9 @@ Env makeEnv(f32 day, f32 season) {
     e.sunDir = normalize(vec3{c * .95f + .22f, -.58f, .42f + .62f * hh});
     vec3 noon{1.f, .955f, .86f}, dusk{1.f, .55f, .26f}, moon{.42f, .56f, .95f};
     e.sunCol = lerp(moon, lerp(noon, dusk, low), dayK);
-    e.sunI = lerp(.34f, lerp(2.25f, 1.75f, low), dayK);
-    e.amb = lerp(vec3{.085f, .125f, .27f}, lerp(vec3{.44f, .56f, .74f}, vec3{.52f, .44f, .52f}, low), dayK);
-    e.ground = lerp(vec3{.05f, .065f, .12f}, lerp(vec3{.33f, .31f, .26f}, vec3{.36f, .26f, .20f}, low), dayK);
+    e.sunI = lerp(.30f, lerp(1.20f, 1.05f, low), dayK);
+    e.amb = lerp(vec3{.075f, .110f, .235f}, lerp(vec3{.27f, .345f, .47f}, vec3{.33f, .28f, .35f}, low), dayK);
+    e.ground = lerp(vec3{.045f, .06f, .11f}, lerp(vec3{.21f, .20f, .165f}, vec3{.23f, .17f, .13f}, low), dayK);
     e.night = 1 - dayK;
     e.exposure = lerp(1.75f, 1.02f, dayK);
     // 点灯率: 日没直後が最大、深夜に減る
@@ -32,6 +32,7 @@ Env makeEnv(f32 day, f32 season) {
     f32 ks = bump(.5f, .8f) * .22f, ka = bump(2.5f, .85f) * .78f, kw = bump(3.5f, .8f) * .40f, k = ks + ka + kw;
     if (k > 0) e.leaf = (spring * ks + autumn * ka + winter * kw) / k;
     e.leafK = tmin(k, .82f);
+    e.snowLine = lerp(.90f, .60f, bump(3.5f, 1.05f));
     return e;
 }
 

@@ -29,7 +29,7 @@ layout(std140, set = 0, binding = 0) uniform Frame {
     vec4 brushCol;
     vec4 shock[4];    // 衝撃波 x,y,半径,強さ (投影面)
     vec4 swap;        // 画面回転の行列 (x' = m0 x + m1 y)
-    vec4 misc;        // 夜の点灯率, 海の色味, 濡れ, 粒子の画素密度
+    vec4 misc;        // 夜の点灯率, 海の色味, 濡れ, 雪が積もる寒さのしきい値
     uvec4 cfg;        // 地面の辺タイル数, アトラス辺, 選択中の国, 予備
 } F;
 
@@ -102,6 +102,8 @@ float skyAo(vec2 w, float z) {
     vec2 h = textureLod(sampler2D(tAo, sLin), vec2(uv.x, 1. - uv.y), 0.).rg;
     return 1. / (1. + max(0., h.x - z - .02) * .85 + max(0., h.y - z - .1) * .28);
 }
+// 積雪の量 0..1 (その土地の寒さと、季節・時代で動くしきい値から)
+float snowAt(float cold) { return sat((cold - F.misc.w) * 4.); }
 float cloudShade(vec2 w) {
     if (!feat(F_CLOUD)) return 1.;
     vec2 p = w * .0032 + F.wind.xy * F.time.x * .0011;

@@ -4,7 +4,6 @@
 
 namespace gb::render {
 
-constexpr int CHUNK = 32;                 // 1 チャンクの辺 (タイル)
 constexpr int STATIC_CAP = 1536;          // 1 チャンクの静的な物体の上限
 
 // 物体 1 個 (shaders/common.glsl の Inst と同じ並び)
@@ -14,7 +13,7 @@ struct Inst {
     u32 spr = 0;    // 下位16bit = 絵の番号, bit16 左右反転, bit17 風に揺れる, bit18 回転, bit19 光をまとう
     u32 dye = 0;    // 染め色1 | 染め色2<<8 | 髪<<16 | 肌<<24 (共通パレットの番号)
     u32 team = 0;   // 国色 0..2047 | 隠れる高さ(1/16タイル)<<16 | 不透明度<<24
-    u32 fx = 0;     // 積雪4 | 焦げ4 | 閃光/角度4 | 倍率8 (1/64) | 乱数12
+    u32 fx = 0;     // 寒さ4 | 焦げ4 | 閃光/角度4 | 倍率8 (1/64) | 乱数12
     f32 depth = 0;  // 奥行きの微調整
 };
 static_assert(sizeof(Inst) == 32);
@@ -42,7 +41,7 @@ static_assert(sizeof(Light) == 16);
 struct ChunkTiles {
     int cx = 0, cy = 0;
     u16 tile[CHUNK * CHUNK];   // 地面番号6bit | 水1bit<<6 | 高さ(1/16タイル)<<8
-    u32 aux[CHUNK * CHUNK];    // 水深 | 岸からの距離 | 積雪 | 焦げ
+    u32 aux[CHUNK * CHUNK];    // 水深 | 岸からの距離 (128 + 8 x タイル, 水側が正) | 寒さ | 焦げ
     u32 color[CHUNK * CHUNK];  // 遠景の色 (sRGB) | 発光
 };
 struct ChunkStatics { int cx = 0, cy = 0; std::vector<Inst> inst; };
@@ -58,6 +57,7 @@ struct Env {
     vec3 tint{1, 1, 1}; f32 tintK = 0;
     f32 rain = 0, snow = 0, fog = 0, flash = 0, wet = 0, cloud = .4f, windX = 1, windY = .3f, wind = 1;
     f32 windowOn = 0;   // 夜の窓の点灯率
+    f32 snowLine = .86f; // この寒さ (0..1) より寒い土地に雪が積もる
 };
 // day 0..1 (0.5 = 正午), season 0..4 (春夏秋冬)
 Env makeEnv(f32 day, f32 season);
@@ -86,7 +86,7 @@ struct Settings {
     f32 scale = 1.f;              // 描画倍率
     bool autoScale = true;
     bool shadow = true, soft = true, ao = true, water = true, clouds = true, spec = true, sway = true, bloom = true, weather = true, msaa = false, reflect = true, relief = true, grade = true;
-    f32 bloomAmt = .07f, saturation = 1.06f, contrast = 1.05f, vignette = .55f, brightness = 1.f, shadowK = .88f;
+    f32 bloomAmt = .07f, saturation = 1.06f, contrast = 1.05f, vignette = .55f, brightness = 1.f, shadowK = .82f;
     bool operator==(const Settings&) const = default;
     static Settings preset(int q);
 };

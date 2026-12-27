@@ -57,7 +57,7 @@ static f32 maskOf(int t, f32 u, f32 v, u32 s) {  // u,v: -1..1
     f32 rim = smoothstep(1.02f, .80f, edge);  // 端は海へ
     switch (t) {
         case 0: return (1.f - r * 1.15f) * 1.1f * rim - (1 - rim);
-        case 1: return -.25f + .5f * vnoise(u * 5 + 9, v * 5, s) - (1 - rim);
+        case 1: return -.55f + 2.1f * vnoise(u * 5.5f + 9, v * 5.5f, s) - (1 - rim);
         case 2: { f32 a = std::hypot((u + .55f) * 1.5f, v * 1.05f), b = std::hypot((u - .55f) * 1.5f, v * 1.05f); return tmax(1 - a * 1.25f, 1 - b * 1.25f) - (1 - rim); }
         case 3: return .7f - edge * .3f - (1 - rim) * .8f;
         case 4: return smoothstep(.22f, .62f, r) * 1.3f - .55f - (1 - rim) * .6f;
@@ -129,21 +129,30 @@ void World::generate(const GenParams& p, JobSystem& js, const std::function<void
         std::vector<i32> dist(E.size(), 0);
         for (int y = 0; y < hh; y++) for (int x = 0; x < hw; x++) { int i = y * hw + x; bool sea0 = H[(size_t)at(x * S, y * S)] < 100; if (sea0) { vis[(size_t)i] = 1; bool rim = false; for (int k = 0; k < 4; k++) { int X = x + (k == 0) - (k == 1), Y = y + (k == 2) - (k == 3); if (X >= 0 && Y >= 0 && X < hw && Y < hh && H[(size_t)at(X * S, Y * S)] >= 100) rim = true; } if (rim) q.push({E[(size_t)i], i}); } else if (x == 0 || y == 0 || x == hw - 1 || y == hh - 1) { vis[(size_t)i] = 1; q.push({E[(size_t)i], i}); } }
         while (!q.empty()) { auto [e, i] = q.top(); q.pop(); int x = i % hw, y = i / hw; for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) { int X = x + k, Y = y + j; if (X < 0 || Y < 0 || X >= hw || Y >= hh) continue; size_t n = (size_t)(Y * hw + X); if (vis[n]) continue; vis[n] = 1; dn[n] = i; dist[n] = dist[(size_t)i] + 1; q.push({tmax(E[n], e + .02f), (i32)n}); } }
-        int want = (int)((f32)N / 26000.f * p.river * 2.f * (p.tmpl == 6 ? 2.4f : 1.f)), tries = want * 40; std::vector<ivec2> src; std::vector<u8> riv(E.size(), 0);
+        int want = (int)((f32)N / 26000.f * p.river * 2.f * (p.tmpl == 6 ? 2.4f : 1.f)), tries = want * 40; std::vector<ivec2> src; std::vector<u8> riv(E.size(), 0); std::vector<std::vector<i32>> paths;
         while (want > 0 && tries-- > 0) {
             int x = rng.irange(2, hw - 3), y = rng.irange(2, hh - 3), i = y * hw + x; f32 e = H[(size_t)at(x * S, y * S)];
             if (e < 118 || dist[(size_t)i] < 26) continue;
             bool near = false; for (auto& c : src) if (sq(c.x - x) + sq(c.y - y) < 32 * 32) { near = true; break; }
             if (near) continue;
-            src.push_back({x, y}); want--;
-            for (int k = i, g = 0; k >= 0 && g < 6000; k = dn[(size_t)k], g++) if (riv[(size_t)k] < 250) riv[(size_t)k] = (u8)tmin(250, riv[(size_t)k] + 1 + g / 90);
+            src.push_back({x, y}); want--; std::vector<i32> pt;
+            for (int k = i, g = 0; k >= 0 && g < 6000; k = dn[(size_t)k], g++) { pt.push_back(k); if (riv[(size_t)k] < 250) riv[(size_t)k] = (u8)tmin(250, riv[(size_t)k] + 1 + g / 90); }
+            paths.push_back(std::move(pt));
         }
-        std::vector<std::pair<i32, u8>> pts; for (size_t i = 0; i < riv.size(); i++) if (riv[i]) pts.push_back({(i32)i, riv[i]});
-        for (auto& [i, k] : pts) {  // 谷をなだらかに削ってから川床を掘る
-            f32 r = clamp(1.05f + std::sqrt((f32)k) * .42f, 1.1f, 3.4f); int cx = (i % hw) * S, cy = (i / hw) * S, R = (int)r + 9;
-            for (int y = tmax(0, cy - R); y <= tmin(h - 1, cy + R); y++) for (int x = tmax(0, cx - R); x <= tmin(w - 1, cx + R); x++) {
-                f32 d = std::hypot((f32)(x - cx), (f32)(y - cy)); f32& o = H[(size_t)at(x, y)]; if (o < 99.5f) continue;
-                if (d <= r) o = tmin(o, d < r * .45f && r > 2.4f ? 92.f : 97.f); else o = tmin(o, 101.5f + (d - r) * (d - r) * .9f + (d - r) * 2.2f);
+        for (auto& pt : paths) {  // 格子状の道筋をならして蛇行させ、谷をなだらかに削ってから川床を掘る
+            int n = (int)pt.size(); std::vector<vec2> q((size_t)n);
+            for (int i = 0; i < n; i++) {
+                vec2 c{}; f32 ws = 0; for (int k = -8; k <= 8; k++) { int j = clamp(i + k, 0, n - 1); f32 wt = 9.f - (f32)std::abs(k); c += vec2{(f32)(pt[(size_t)j] % hw * S), (f32)(pt[(size_t)j] / hw * S)} * wt; ws += wt; }
+                c = c / ws; f32 am = 10.f * smoothstep(0, 14, (f32)tmin(i, n - 1 - i));
+                q[(size_t)i] = c + vec2{gnoise(c.x * .06f, c.y * .06f, s + 55), gnoise(c.x * .06f, c.y * .06f, s + 56)} * am;
+            }
+            for (int i = 0; i < n; i++) for (int hf = 0; hf < (i + 1 < n ? 3 : 1); hf++) {
+                vec2 c = hf ? lerp(q[(size_t)i], q[(size_t)i + 1], (f32)hf / 3.f) : q[(size_t)i];
+                f32 r = clamp(.95f + std::sqrt((f32)riv[(size_t)pt[(size_t)i]]) * .46f + gnoise(c.x * .11f, c.y * .11f, s + 57) * .5f, 1.0f, 4.2f); int R = (int)r + 8;
+                for (int y = tmax(0, (int)c.y - R); y <= tmin(h - 1, (int)c.y + R); y++) for (int x = tmax(0, (int)c.x - R); x <= tmin(w - 1, (int)c.x + R); x++) {
+                    f32 d = std::hypot((f32)x - c.x, (f32)y - c.y); f32& o = H[(size_t)at(x, y)]; if (o < 99.5f && d > r * .5f) continue;
+                    if (d <= r) o = tmin(o, d < r * .45f && r > 2.2f ? 90.f : 96.f); else o = tmin(o, 101.5f + (d - r) * (d - r) * .9f + (d - r) * 2.2f);
+                }
             }
         }
     }
