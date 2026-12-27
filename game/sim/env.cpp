@@ -70,26 +70,27 @@ void Sim::setLand(int t, int h) {             // 高さを変える。海にな�
     if (wet != was || w.land(t) != wasLand) regDirty = true;
     w.markI(t);
 }
-void Sim::addLava(int t) {
+void Sim::addLava(int t, int heat) {          // heat: 熱さ。流れるほど冷め、冷めると岩になる
     const size_t k = (size_t)t; if (w.flags[k] & TF_LAVA) return;
     if (w.water(t)) { setLand(t, w.sea + 2); setBiome(t, Biome::Ember); w.obj[k] = 0; emit(Ev::Smoke, {(f32)(t % w.w) + .5f, (f32)(t / w.w) + .5f}, .3f, 1.2f); return; }   // 海に落ちて岩になる
     if (w.occ[k]) removeBuilding((int)w.occ[k] - 1, true);
-    w.obj[k] = 0; w.over[k] = 0; w.fire[k] = 0; w.flags[k] = (u8)((w.flags[k] & ~(TF_ROAD | TF_FARM | TF_ASH)) | TF_LAVA); lava_.push_back(t); regDirty = true; w.markI(t);
+    w.obj[k] = 0; w.over[k] = 0; w.fire[k] = 0; w.flags[k] = (u8)((w.flags[k] & ~(TF_ROAD | TF_FARM | TF_ASH)) | TF_LAVA); w.burn[k] = (u8)clamp(heat, 1, 255); lava_.push_back(t); regDirty = true; w.markI(t);
 }
 void Sim::lavaStep() {                        // 低い方へ流れ、冷えると岩になる
-    const bool flows = rule(RU_LAVA) == 0; const size_t n = lava_.size(); size_t q = 0; std::vector<i32> next;
+    const bool flows = rule(RU_LAVA) == 0; const size_t n = lava_.size(); size_t q = 0; std::vector<std::pair<i32, int>> next;
     for (size_t i = 0; i < n; i++) {
         const int t = lava_[i], x = t % w.w, y = t / w.w; const size_t k = (size_t)t; if (!(w.flags[k] & TF_LAVA)) continue;
-        if (rng.chance(.012f + (w.sea > w.height[k] ? .2f : 0.f))) {
-            w.flags[k] &= (u8)~TF_LAVA; if (rule(RU_LAND) == 0) w.height[k] = (u8)tmin(255, w.height[k] + 1); w.biome[k] = (u8)Biome::Ember; w.burn[k] = 0; regDirty = true; w.mark(x, y); continue;
+        const int heat = w.burn[k]; if (heat > 1) w.burn[k]--;
+        if (rng.chance((heat < 70 ? .04f : .002f) + (w.sea > w.height[k] ? .2f : 0.f))) {
+            w.flags[k] &= (u8)~TF_LAVA; if (rule(RU_LAND) == 0) w.height[k] = (u8)tmin(255, w.height[k] + 1); w.biome[k] = (u8)Biome::Ember; w.burn[k] = 160; regDirty = true; w.mark(x, y); continue;
         }
         lava_[q++] = t;
-        if (rng.chance(.3f)) { const int g = w.clampAt(x + rng.irange(-2, 2), y + rng.irange(-2, 2)); if (!(w.flags[(size_t)g] & TF_LAVA)) ignite(g, 30); }
-        if (!flows || n + next.size() > 2600 || !rng.chance(.10f)) continue;
+        if (rng.chance(heat > 120 ? .12f : .02f)) { const int g = w.clampAt(x + rng.irange(-2, 2), y + rng.irange(-2, 2)); if (!(w.flags[(size_t)g] & TF_LAVA)) ignite(g, 30); }
+        if (!flows || heat < 95 || n + next.size() > 2600 || !rng.chance(.10f)) continue;
         int best = -1, bh = w.height[k]; for (int d = 0; d < 4; d++) { const int X = x + (d == 0) - (d == 1), Y = y + (d == 2) - (d == 3); if (!w.in(X, Y)) continue; const int z = w.at(X, Y); if (w.flags[(size_t)z] & TF_LAVA) continue; const int h = w.height[(size_t)z] - (int)rng.below(3); if (h <= bh) { bh = h; best = z; } }
-        if (best >= 0) next.push_back(best);
+        if (best >= 0) next.push_back({best, heat - rng.irange(3, 13)});
     }
-    lava_.resize(q); for (int t : next) addLava(t);
+    lava_.resize(q); for (auto [t, heat] : next) addLava(t, heat);
 }
 void Sim::shove(vec2 at, f32 r, f32 k) {      // まわりへ押しとばす (k が負なら引きよせる)
     auto push = [&](vec2& p) { const vec2 d = p - at; const f32 l = tmax(.3f, length(d)); const vec2 q = p + d / l * k * (1.f - l / (r + .5f)); if (w.in((int)q.x, (int)q.y) && q.x > 1 && q.y > 1) p = q; };
@@ -312,8 +313,8 @@ void Sim::disaster() {
 }
 
 void Sim::monstersCome() {                    // 人里はなれた所に魔物が現れる
-    const int most = tmax(6, (int)((f32)(w.w * w.h) / 14000.f * AGE_DEF[(int)age].aggr)); int have = 0; for (auto& a : A) if (a.alive() && a.owner < 0 && hostile(a, -1)) have++;
-    if (have >= most || !rng.chance(.35f * AGE_DEF[(int)age].aggr)) return;
+    const int most = tmax(6, (int)((f32)(w.w * w.h) / 14000.f * AGE_DEF[(int)age].aggr)); 
+    if (foes_ >= most || !rng.chance(.35f * AGE_DEF[(int)age].aggr)) return;
     for (int g = 0; g < 12; g++) {
         const int x = rng.irange(8, w.w - 9), y = rng.irange(8, w.h - 9), t = w.at(x, y); if (!w.land(t) || w.water(t) || w.occ[(size_t)t] || cityNear({(f32)x, (f32)y}, 34) >= 0) continue;
         const u32 bio = 1u << w.biome[(size_t)t]; f32 v[art::BEASTS] = {}, sum = 0; const bool eclipse = age == Age::Eclipse;

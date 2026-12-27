@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
         std::printf("continue   hash %016llx  %016llx  %s\n", (unsigned long long)a.hash(), (unsigned long long)c.hash(), a.hash() == c.hash() ? "OK" : "DIFFERENT"); return a.hash() == c.hash() ? 0 : 1;
     }
     Sim s; const f64 t0 = nowSec(); make(s); std::printf("create %.2fs  pop %d beasts %d nations %zu cities %zu buildings %zu\n", nowSec() - t0, s.pop, s.beasts, s.N.size(), s.C.size(), s.B.size());
-    const i64 years = (i64)num("years", 20), every = (i64)num("every", 10); f64 t1 = nowSec(), worst = 0; size_t seen = 0; const int verb = (int)num("log", 0);
+    const i64 years = (i64)num("years", 20), every = (i64)num("every", 10); f64 t1 = nowSec(), worst = 0; size_t seen = 0, gseen = 0; const int verb = (int)num("log", 0);
     std::printf(" year   pop  out beast city nat house  birth death lv12  food  joy fed  war army plot  ms/tick (env ppl mon ani cit nat pth)  max ms\n");
     for (i64 y = 0; y < years; y++) {
         for (int k = 0; k < YEAR; k++) { const f64 a = nowSec(); s.step(); worst = tmax(worst, nowSec() - a); s.fx.clear(); }
@@ -36,7 +36,23 @@ int main(int argc, char** argv) {
         int cities = 0, nat = 0, wars = 0, arm = 0, plot = 0, lv[MAX_LEVEL + 1] = {}; f32 food = 0, joy = 0, fed = 0; for (auto& c : s.C) if (c.alive) { cities++; lv[c.level] += c.pop; food += c.foodMonths * (f32)c.pop; joy += c.joy * (f32)c.pop; fed += c.fed * (f32)c.pop; } for (auto& n : s.N) nat += n.alive; for (auto& v : s.wars) wars += v.alive; for (auto& a : s.armies) arm += a.alive; for (auto& q : s.plots) plot += q.alive;
         const Stat1 q = s.hist.empty() ? Stat1{} : s.hist.back(); const f32 p = (f32)tmax(1, s.pop); const f64 el = (nowSec() - t1) * 1000. / (f64)(every * YEAR); t1 = nowSec(); const auto& f = s.perf;
         std::printf("%5lld %5d %4d %5d %4d %3d %5d  %5d %5d  %3d  %5.1f %4.0f %.2f %3d %4d %4d  %6.3f (%.2f %.2f %.2f %.2f %.2f %.2f %.2f) %6.1f\n", (long long)(y + 1), s.pop, f.out, s.beasts, cities, nat, s.houses, q.births, q.deaths, s.topLevel, food / p, joy / p, fed / p, wars, arm, plot, el, f.env, f.people, f.monthly, f.animals, f.city, f.nation, f.path, worst * 1000.); worst = 0;
+        if (num("why", 0) != 0) {   // 亡くなった理由と、この間の出来事の数
+            int by[CAUSES] = {}, ev[LKS] = {}; for (size_t k = gseen; k < s.log.graves.size(); k++) by[s.log.graves[k].bits >> 4 & 15]++; gseen = s.log.graves.size();
+            for (auto& r : s.log.rec) if (r.month >= (y + 1 - every) * YM && r.month < (y + 1) * YM) ev[r.kind]++;
+            std::printf("        "); for (int k = 0; k < CAUSES; k++) if (by[k]) std::printf("%s%d ", CAUSE_NAME[k], by[k]);
+            std::printf("| 戦争%d 占領%d 独立%d 災い%d 疫病%d 火事%d 襲来%d くわだて成功%d 失敗%d 見つかる%d 村%d 廃村%d 国が滅ぶ%d 生まれる%d\n", ev[LK_WAR], ev[LK_CAPTURE], ev[LK_INDEP], ev[LK_DISASTER], ev[LK_PLAGUE], ev[LK_FIRE], ev[LK_RAID], ev[LK_PLOT], ev[LK_PLOT_FAIL], ev[LK_PLOT_FOUND], ev[LK_CITY], ev[LK_CITY_END], ev[LK_NATION_END], ev[LK_NATION]);
+        }
+        if (num("why", 0) >= 2) { std::printf("        おそった動物:"); for (int k = 0; k < art::BEASTS; k++) if (s.perf.slain[k]) { int n = 0; for (auto& a : s.A) n += a.alive() && a.kind == k; std::printf(" %s%u(%d)", beastDef(k).name, s.perf.slain[k], n); s.perf.slain[k] = 0; } std::printf("\n"); }
+        if (num("wild", 0) != 0) { int n[art::BEASTS] = {}, hun[art::BEASTS] = {}; for (auto& a : s.A) if (a.alive()) { n[a.kind]++; hun[a.kind] += a.hunger; } std::printf("        "); for (int k = 0; k < art::BEASTS; k++) if (n[k] || beastDef(k).breed > 0) std::printf("%s%d%s ", beastDef(k).name, n[k], (beastDef(k).flags & BF_CARN) && n[k] ? fmt("(%.1f)", (f32)hun[k] / (f32)n[k]).c_str() : ""); std::printf("\n"); }
+        if (num("folk", 0) != 0) {   // 子どもの生まれ方
+            int fw = 0, mw = 0, noHome = 0, tight = 0, kid = 0, old = 0, soon = 0; f32 kidsDone = 0; int nDone = 0; for (size_t i = 0; i < s.P.size(); i++) { const Person& q = s.P[i]; if (!q.alive() || q.city < 0) continue; const RaceDef& rd = raceDef(q.race); const f32 a = s.ageY(q), ad = s.adultAge(q), end = ad + (rd.life - ad) * .5f; kid += !q.adult(); old += (q.flags & PF_OLD) != 0; if (q.sex != 1 || !q.adult()) continue; if (a > end) { kidsDone += s.X[i].kids; nDone++; continue; } fw++; if (s.byUid(s.X[i].spouse) < 0) continue; mw++; noHome += q.home < 0; const City& c = s.C[(size_t)q.city]; tight += c.pop > c.beds; soon += s.month() - s.X[i].lastKid < 15; }
+            std::printf("        子ども%d 高齢%d | 子をうめる年の女性%d うち既婚%d (家なし%d 街の寝床不足%d 産後%d) | 年を過ぎた女性%d 平均の子%.1f\n", kid, old, fw, mw, noHome, tight, soon, nDone, kidsDone / (f32)tmax(1, nDone));
+            for (int r = 0; r < RACE_N; r++) { int n = 0; for (auto& q : s.P) n += q.alive() && q.race == r; std::printf(" %s%d", raceDef(r).name, n); } std::printf("\n");
+        }
         if (num("lv", 0) != 0) { std::printf("        Lv人口:"); for (int k = 1; k <= MAX_LEVEL; k++) if (lv[k]) std::printf(" %d:%d", k, lv[k]); std::printf("\n"); } std::fflush(stdout);
     }
+    // Lv と段階に、世界で初めて届いた年
+    std::printf("初めて届いた年:"); int top = 1; for (auto& r : s.log.rec) { if (r.kind == LK_NLEVEL && r.v > top) { top = r.v; std::printf(" Lv%d:%d", r.v, r.month / YM); } } std::printf("\n");
+    { int step[STAGES + 1] = {}, tier = 0; for (auto& r : s.log.rec) { if (r.kind == LK_STEP && r.v <= STAGES && !step[r.v]) { step[r.v] = 1; std::printf(" %s:%d", STAGE_DEF[r.v].name, r.month / YM); } if (r.kind == LK_TIER) tier++; } std::printf("  段 %d\n", tier); }
     return 0;
 }

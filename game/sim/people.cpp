@@ -195,6 +195,7 @@ void Sim::damage(int i, f32 d, int cause, int byNation, int byPerson) {
 }
 void Sim::infect(int i, int months) {
     Person& p = P[(size_t)i]; if (!p.alive() || (p.flags & PF_SICK) || p.race == (u8)Race::Automa || rule(RU_SICK, p.nation, p.race) == 2) return;
+    if (X[(size_t)i].sick && !rng.chance(.04f)) return;                 // 一度治ると、しばらくはかからない
     if (p.nation >= 0 && rng.chance(tmin(.85f, N[(size_t)p.nation].fx[FX_HEALTH] * .3f))) return;   // 医療が進むと、かかりにくい
     p.flags |= PF_SICK; X[(size_t)i].sick = (u8)clamp(months, 1, 60); remember(i, Mem::Sick, -30);
 }
@@ -254,13 +255,13 @@ void Sim::feed(int i) {                       // 街の倉庫から食べる。�
 void Sim::healthOf(int i) {
     Person& p = P[(size_t)i]; PersonX& x = X[(size_t)i]; const City* c = p.city >= 0 ? &C[(size_t)p.city] : nullptr; const f32 care = c ? c->svc[SV_HEALTH] : 0; const int hr = rule(RU_HEAL, p.nation, p.race);
     if (p.hp < p.hpMax && p.hunger < 3 && hr != 2 && !(hr == 1 && care <= 0)) p.hp = (i16)tmin<int>(p.hpMax, p.hp + (int)((f32)p.hpMax * (.18f + .2f * care) * mul(i, M_HEALR)));
-    if (!(p.flags & PF_SICK)) return;
+    if (!(p.flags & PF_SICK)) { if (x.sick) x.sick--; return; }
     if (c && rule(RU_SICK, p.nation, p.race) == 0) {   // 近くで暮らす人にうつる
-        f32 k = .85f * (1.f - .5f * care) * (.7f + .3f * tmin(2.f, c->crowd)); for (int g = 0; g < 3; g++) if (rng.chance(k * .42f) && !c->folk.empty()) infect(c->folk[rng.below((u32)c->folk.size())], rng.irange(3, 7));
+        f32 k = (1.f - .5f * care) * (.7f + .3f * tmin(2.f, c->crowd)); for (int g = 0; g < 2; g++) if (rng.chance(k * .26f) && !c->folk.empty()) infect(c->folk[rng.below((u32)c->folk.size())], rng.irange(3, 7));
     }
-    f32 lv = p.nation >= 0 ? N[(size_t)p.nation].fx[FX_HEALTH] : 0.f, risk = .030f * (1.f - .7f * care) / (1.f + lv * 1.5f) / mul(i, M_TOUGH) * (p.flags & PF_OLD ? 2.5f : 1.f);
+    f32 lv = p.nation >= 0 ? N[(size_t)p.nation].fx[FX_HEALTH] : 0.f, risk = .020f * (1.f - .7f * care) / (1.f + lv * 1.5f) / mul(i, M_TOUGH) * (p.flags & PF_OLD ? 2.5f : 1.f);
     if (rng.chance(risk)) { kill(i, CA_SICK); return; }
-    if (x.sick <= 1 || rng.chance(care * .25f)) { x.sick = 0; p.flags &= (u16)~PF_SICK; remember(i, Mem::Cured, 24); } else x.sick--;
+    if (x.sick <= 1 || rng.chance(care * .25f)) { x.sick = (u8)rng.irange(120, 250); p.flags &= (u16)~PF_SICK; remember(i, Mem::Cured, 24); } else x.sick--;
 }
 
 void Sim::moodOf(int i) {
@@ -306,8 +307,8 @@ void Sim::family(int i) {
     if (p.sex != 1 || a > end || P[(size_t)s].army >= 0 || month() - x.lastKid < 15 || p.hunger >= 3 || rule(RU_BIRTH, p.nation, p.race) == 1) return;   // 母親の番だけで決める
     const int hb = rule(RU_HOMEBIRTH, p.nation, p.race); if (hb == 2 || (hb == 1 && (p.home < 0 || B[(size_t)p.home].folk >= B[(size_t)p.home].cap))) return;
     static const f32 URBAN[MAX_LEVEL + 1] = {1, 1, 1, 1, 1, 1, 1.05f, .92f, .78f, .70f, .66f, .64f, .62f};
-    f32 r = .0232f * rd.fert * AGE_DEF[(int)age].birth * URBAN[c.level] * (x.kids >= 5 ? .35f : 1.f) * clamp(c.foodMonths * .5f, .1f, 1.f) * (c.eat < 1 ? .5f : 1.f);
-    if (c.pop > c.beds) r *= .45f;
+    f32 r = .0240f * rd.fert * AGE_DEF[(int)age].birth * URBAN[c.level] * (x.kids >= 6 ? .4f : 1.f) * (c.fed < .95f ? .3f : clamp(.65f + .3f * c.foodMonths, .65f, 1.f)) * (c.eat < 1 ? .5f : 1.f);
+    if (c.pop > c.beds) r *= .6f;
     if (c.pop < 60) r *= 1.35f;                                        // 小さな村は子どもを大切にする
     r *= clamp((1.f - (f32)pop / (f32)popCap) * 5.f, 0.f, 1.f);         // 上限の 8 割をこえたら、世界じゅう同じ割合でゆるやかに
     if (rng.chance(r)) birth(i, s);

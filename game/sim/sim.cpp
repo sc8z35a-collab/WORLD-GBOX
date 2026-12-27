@@ -60,9 +60,9 @@ void Sim::worldTick(int m) {                  // 世界全体の月ごとの仕�
 
 void Sim::step() {
     const f64 t0 = nowSec(); f64 a = t0; auto lap = [&](f32& to) { const f64 b = nowSec(); to = to * .95f + (f32)((b - a) * 1000.) * .05f; a = b; if (yield) { yield(); a = nowSec(); } };
-    if (!queue.empty()) { std::vector<Cmd> q; q.swap(queue); for (Cmd& c : q) { c.tick = tick; apply(c); done.push_back(std::move(c)); } }
     if (regDirty && tick % 32 == 0) paths->rebuild();
     if (tick % 4 == 0) rebuildGrid();
+    if (!queue.empty()) { std::vector<Cmd> q; q.swap(queue); for (Cmd& c : q) { c.tick = tick; apply(c); done.push_back(std::move(c)); } }
     const int m = (int)(tick % MONTH);
     updateWeather(); if (!hazards.empty()) updateHazards(); if (tick % 4 == 0) updateFire(); updateLand(); if (!shots.empty()) updateShots(); towers(); lap(perf.env);
     updateOut(); lap(perf.people);

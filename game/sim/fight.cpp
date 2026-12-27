@@ -35,6 +35,15 @@ int Sim::threatNear(int i, f32 r) {           // 敵の兵 (0 以上) / 魔物 (
     return best;
 }
 
+bool Sim::canWin(int i, int beast) const {    // 先に倒せそうなら戦う。無理なら逃げる
+    const Animal& a = A[(size_t)beast]; const BeastDef& d = beastDef(a.kind); const Person& p = P[(size_t)i]; f32 atk = 0, life = 0; int arms = 0;
+    const_cast<Sim*>(this)->nearPeople(p.pos, 9, [&](int j) {
+        const Person& q = P[(size_t)j]; if (!q.adult() || !ally(p.nation, q.nation)) return; const bool arm = q.job == (u8)Job::Soldier || q.job == (u8)Job::Guard || q.job == (u8)Job::Hunter || (q.flags & PF_MILITIA) || X[(size_t)j].title == (u8)Title::Hero;
+        if (j != i && !arm && q.act != (u8)Act::Fight) return; arms += arm; atk += attackOf(j) / (q.veh ? 26.f : (rangeOf(j) > 3 ? 20.f : 14.f)); life += (f32)q.hp * (1.f + armorOf(j) / 12.f);
+    });
+    if (d.flags & BF_BOSS) return arms >= 14; const f32 bite = (f32)d.dmg * (f32)a.scale / 64.f / (d.flags & BF_SHOOT ? 28.f : 17.f); return (f32)a.hp / tmax(.01f, atk) < life * .8f / tmax(.01f, bite);
+}
+
 void Sim::shoot(int i, vec2 to, f32 z, f32 dmg) {
     const Person& p = P[(size_t)i]; if (shots.size() > 3000 || rangeOf(i) < 3) return; Sk k = Sk::Arrow;
     if (p.veh) { const Vehicle v = (Vehicle)(p.veh - 1); k = v == Vehicle::Catapult ? Sk::Rock : (v == Vehicle::Bomber ? Sk::Bomb : (v == Vehicle::Rocket || v == Vehicle::Fighter || v == Vehicle::Helicopter ? Sk::Missile : (v == Vehicle::HoverTank || v == Vehicle::Mech || v == Vehicle::HoverShip || v == Vehicle::Drone ? Sk::Laser : (v <= Vehicle::WarGalley ? Sk::Arrow : Sk::Shell)))); }

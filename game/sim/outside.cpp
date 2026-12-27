@@ -305,14 +305,17 @@ void Sim::dangerPass() {                     // 16 tick ごと。敵や魔物の
         const int i = out_[k]; Person& p = P[(size_t)i]; if (!p.alive() || p.at >= 0 || (p.flags & PF_ABOARD)) continue;
         const int t = w.clampAt((int)p.pos.x, (int)p.pos.y); const bool boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine, fly = p.veh && p.veh - 1 >= (int)Vehicle::Airship;
         if (!fly && !boat) {                  // 溶岩・火・深い水・寒さ
-            if (w.flags[(size_t)t] & TF_LAVA) { damage(i, 60, CA_FIRE); if (!p.alive()) continue; } else if (w.fire[(size_t)t]) { damage(i, 9.f, CA_FIRE); if (!p.alive()) continue; }
+            if (w.flags[(size_t)t] & TF_LAVA) { damage(i, 60, CA_FIRE); if (!p.alive()) continue; } else if (w.fire[(size_t)t]) {      // 火の中にいたら、まず火のない所へ
+                damage(i, 9.f, CA_FIRE); if (!p.alive()) continue;
+                if (p.act != (u8)Act::Possessed) for (int g = 0; g < 10; g++) { const vec2 to = p.pos + vec2{rng.range(-6, 6), rng.range(-6, 6)}; const int q = w.clampAt((int)to.x, (int)to.y); if (w.fire[(size_t)q] || !passable(i, q % w.w, q / w.w)) continue; stop(p); p.act = (u8)Act::Flee; p.phase = 1; p.timer = 10; X[(size_t)i].why = W_DANGER; p.goal = -1; go(i, to); break; }
+            }
             if (w.deep(t)) { p.flags |= PF_SWIM; if (p.race != (u8)Race::Nerea) { damage(i, (f32)p.hpMax * .03f, CA_WATER); if (!p.alive()) continue; } if (p.pathI >= p.pathN && p.act != (u8)Act::March) { ivec2 s = shoreNear(p.pos, 26, true); if (s.x >= 0) { p.px[0] = (u16)s.x; p.py[0] = (u16)s.y; p.pathN = 1; p.pathI = 0; p.gx = p.px[0]; p.gy = p.py[0]; p.phase = 0; p.act = (u8)Act::Flee; } } } else p.flags &= (u16)~PF_SWIM;
             if (p.act == (u8)Act::Rest && p.home < 0 && add(i, M_COLD) <= 0 && coldNow((int)p.pos.x, (int)p.pos.y) > .93f && rng.chance(.1f)) { damage(i, (f32)p.hpMax * .08f, CA_COLD); if (!p.alive()) continue; }
         }
         if (!danger_[(size_t)(((int)p.pos.y >> 5) * w.cw + ((int)p.pos.x >> 5))] || p.act == (u8)Act::Fight || p.act == (u8)Act::Flee || p.act == (u8)Act::Possessed) continue;
         if ((p.flags & PF_GIFT) && status(p, ST_HIDE)) continue;
         const bool arm = p.job == (u8)Job::Soldier || p.job == (u8)Job::Guard || (p.flags & PF_MILITIA); const int q = threatNear(i, arm ? 11.f : 6.5f); if (q == -1) continue;
-        PersonX& x = X[(size_t)i]; bool brave = p.adult() && (arm || x.title == (u8)Title::Hero || axisOf(i, X_AGGR) > 45); if ((p.flags & PF_GIFT) && status(p, ST_FEAR)) brave = false; if ((p.flags & PF_GIFT) && status(p, ST_BRAVE)) brave = true;
+        PersonX& x = X[(size_t)i]; bool brave = p.adult() && (arm || x.title == (u8)Title::Hero || axisOf(i, X_AGGR) > 45); if (brave && q < 0 && !canWin(i, -2 - q)) brave = false; if ((p.flags & PF_GIFT) && status(p, ST_FEAR)) brave = false; if ((p.flags & PF_GIFT) && status(p, ST_BRAVE)) brave = true;
         stop(p); p.tk = q >= 0 ? 0 : 1; p.target = q >= 0 ? q : -2 - q; p.act = (u8)(brave ? Act::Fight : Act::Flee); p.timer = 200; p.phase = 1; x.why = brave ? W_BRAVE : W_DANGER; p.goal = -1;
         if (brave) continue;
         const vec2 from = q >= 0 ? P[(size_t)q].pos : A[(size_t)(-2 - q)].pos; vec2 to = p.pos + normalize(p.pos - from) * 12.f + vec2{rng.range(-3, 3), rng.range(-3, 3)}; const City* c = p.city >= 0 ? &C[(size_t)p.city] : nullptr;

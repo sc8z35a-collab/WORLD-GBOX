@@ -314,7 +314,7 @@ void Sim::cityOrders(int ci) {
     if (c.jobs[(int)Job::Miner]) some(c.ores, tmin(40, c.jobs[(int)Job::Miner] + 1), [&](i32 t) { return isProp(w.obj[(size_t)t]); }, Ok::Mine);
     if (c.jobs[(int)Job::Farmer] && !c.soil.empty()) { int n = tmin((int)c.soil.size(), tmax(8, shown)); std::vector<i32> ripe; for (i32 t : c.soil) if (isCrop(w.obj[(size_t)t]) && ((w.obj[(size_t)t] - 1024) & 3) == 3) ripe.push_back(t); if (!ripe.empty()) some(ripe, n, [](i32) { return true; }, Ok::Farm); else some(c.soil, n / 2 + 1, [](i32) { return true; }, Ok::Farm); }
     if (c.jobs[(int)Job::Gatherer]) some(c.bush, tmin(30, c.jobs[(int)Job::Gatherer]), [&](i32 t) { return isProp(w.obj[(size_t)t]); }, Ok::Gather);
-    if (c.jobs[(int)Job::Hunter] && c.game) { int n = tmin(c.jobs[(int)Job::Hunter], c.game / 6 + (rng.chance((f32)(c.game % 6) / 6.f) ? 1 : 0)); nearAnimals({(f32)c.cx, (f32)c.cy}, 44, [&](int i) { const BeastDef& d = beastDef(A[(size_t)i].kind); if (n > 0 && d.meat && !(d.flags & (BF_MONSTER | BF_WATER | BF_AIR)) && A[(size_t)i].owner < 0 && !(A[(size_t)i].flags & PF_FAV) && rng.chance(.3f)) { add(Ok::Hunt, i); n--; } }); }
+    if (c.jobs[(int)Job::Hunter] && c.game) { int n = tmin(c.jobs[(int)Job::Hunter], c.game / 30 + (rng.chance((f32)(c.game % 30) / 30.f) ? 1 : 0)); nearAnimals({(f32)c.cx, (f32)c.cy}, 44, [&](int i) { const BeastDef& d = beastDef(A[(size_t)i].kind); if (n > 0 && d.meat && !(d.flags & (BF_MONSTER | BF_WATER | BF_AIR)) && A[(size_t)i].owner < 0 && !(A[(size_t)i].flags & PF_FAV) && rng.chance(.3f)) { add(Ok::Hunt, i); n--; } }); }
     for (int b : c.bld) if (B[(size_t)b].work) add(Ok::Build, b, workers(B[(size_t)b]));
     if (rule(RU_PLANT) != 2 && lv >= 3 && (int)c.trees.size() < 60 + (int)c.land.size() / 2 && !c.land.empty()) for (int g = 0; g < 6 + lv; g++) { const int z = c.land[rng.below((u32)c.land.size())], x = z % (w.w / ZONE) * ZONE + (int)rng.below(ZONE), y = z / (w.w / ZONE) * ZONE + (int)rng.below(ZONE), t = w.at(x, y); if (!w.obj[(size_t)t] && !w.occ[(size_t)t] && !w.flags[(size_t)t] && w.land(t) && !w.water(t)) add(Ok::Plant, t); }
     for (auto& r : remains) if (r.city == ci && r.kind != Rm::Bone && rule(RU_DEBRIS) != 2) add(Ok::Clean, w.clampAt(r.x + r.size / 2, r.y - 1), 4);
@@ -440,13 +440,20 @@ void Sim::cityYear(int ci) {
     const f32 tx = c.gold * N[(size_t)c.nation].tax * .8f; c.gold -= tx; N[(size_t)c.nation].gold += tx; c.gold = tmin(c.gold, 4000.f + (f32)c.pop * 40.f);
 }
 
+void Sim::cityPlague(int ci) {                // 病のはじまり・旅や交易でのひろがり・終わり
+    City& c = C[(size_t)ci]; if (rule(RU_SICK, c.nation, c.race) || c.pop < 12) return; const vec2 at{(f32)c.cx, (f32)c.cy}; auto one = [&](City& t) { if (!t.folk.empty()) infect(t.folk[rng.below((u32)t.folk.size())], rng.irange(3, 6)); };
+    if (!c.sick) { const f32 k = .0004f * std::sqrt((f32)c.pop * .01f) * (1.4f - c.svc[SV_HEALTH]) * (2.f - c.flowOk[FL_WATER]) * (.6f + .4f * tmin(2.f, c.crowd)); if (rng.chance(k)) for (int g = 0; g < 3; g++) one(c); }   // こみあい、水や手当ての足りない街ほど起きやすい
+    else if (rng.chance(tmin(.5f, (f32)c.sick / (f32)c.pop * 1.5f))) { City& t = C[rng.below((u32)C.size())]; if (t.alive && &t != &c && t.siegeBy < 0 && (t.nation == c.nation || (t.nation >= 0 && (R(c.nation, t.nation).pact & (PA_TRADE | PA_ALLY)))) && dist2(at, {(f32)t.cx, (f32)t.cy}) < 200 * 200) one(t); }
+    if (!c.plague) { if (c.sick >= tmax(4, c.pop / 14)) { c.plague = tmax(1, month()); note(LK_PLAGUE, c.pop >= 500 ? 3 : 2, at, c.nation, -1, ci); } }
+    else if (!c.sick) { note(LK_PLAGUE_END, 1, at, c.nation, -1, ci); c.plague = 0; }
+}
 void Sim::cityMonth(int ci) {
     City& c = C[(size_t)ci]; if (!c.alive) return;
     if (c.nation < 0 || !N[(size_t)c.nation].alive) { razeCity(ci); return; }
     for (const Order& o : c.orders) if (!o.done) runOrder(o, ci, false);
     if (c.folk.empty()) { bool coming = false; for (auto& a : armies) if (a.alive && a.state == AR_SETTLE && a.target == ci) coming = true; if (!coming && rule(RU_GHOST) != 2 && month() - c.founded > 6) { razeCity(ci); return; } c.orders.clear(); std::fill(std::begin(c.ord0), std::end(c.ord0), 0u); c.pop = 0; return; }
     if ((month() + ci) % 3 == 0 || c.founded == month()) cityScan(ci);
-    cityCensus(ci); cityMake(ci); cityStore(ci); cityFlow(ci); cityHome(ci); cityJobs(ci); cityWorks(ci); cityFields(ci);
+    cityCensus(ci); cityPlague(ci); cityMake(ci); cityStore(ci); cityFlow(ci); cityHome(ci); cityJobs(ci); cityWorks(ci); cityFields(ci);
     cityLearn(ci); cityMood(ci); if (!C[(size_t)ci].alive) return;
     if (month() % YM == ci % YM) cityYear(ci);
     cityPlan(ci); cityTrade(ci); cityLand(ci); citySettle(ci); cityHerd(ci); cityOrders(ci);

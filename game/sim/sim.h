@@ -67,7 +67,7 @@ struct PersonX {                      // 月 1 回さわる分
     u32 father = 0, mother = 0, spouse = 0, buddy = 0, foe = 0;           // 住民の番号 (亡くなっても残る)
     u32 name = 0, fam = 0; i32 money = 0, culture = -1, religion = -1, plot = -1;
     i32 wed = 0, lastKid = 0;         // 結婚した月, 最後に子が生まれた月
-    u16 kills = 0, kids = 0, renown = 0; u8 title = 0, epi = 0, sick = 0, why = 0, fights = 0;   // sick: 残りの月 / why: いまの行動の理由
+    u16 kills = 0, kids = 0, renown = 0; u8 title = 0, epi = 0, sick = 0, why = 0, fights = 0;   // sick: 病の残りの月。治った後は、かからない残りの月 / why: いまの行動の理由
     Item gear[SLOTS]; MemItem mem[MEMS];
     u8 opt[WHYS] = {}, optS[WHYS] = {};   // 考えた行動と点数 (上位 3 つ)
     bool has(int t) const { for (u8 q : tr) if (q == t) return true; return false; }
@@ -123,7 +123,7 @@ struct City {
     std::vector<i32> trees, ores, bush, shore, soil; std::vector<Order> orders; u32 ord0[(int)Ok::COUNT + 1] = {};   // ord0: 種類ごとの始まり
     u16 oreN[8] = {}, game = 0;                                          // 近くの鉱石の数 (石 銅 鉄 石炭 金 宝石 ミスリル ウラン), 狩れる動物の数
     int sites = 0, fields = 0, size = 0, peak = 0;                       // size: 0 集落 1 村 2 町 3 都市 4 大都市 5 巨大都市
-    i32 siegeBy = -1, keyBy = -1, lastSettle = 0, lastRebel = 0, plan = 0, planA = 0, famine = 0; f32 siege = 0;   // plan: いまの方針 (文は見せるときに作る)
+    i32 siegeBy = -1, keyBy = -1, lastSettle = 0, lastRebel = 0, plan = 0, planA = 0, famine = 0, plague = 0; f32 siege = 0;   // plan: いまの方針 (文は見せるときに作る)
     f32 quota12 = 0, quotaR = 0;                                         // 今年の建て替えと改修の残り枠 (軒)
     u16 automa[8] = {};                                                  // オートマの型ごとの数
     f32 food() const { return res[0] + res[1] + res[2] + res[3]; }
@@ -317,7 +317,7 @@ public:
     // ---- 自然と災い
     void ignite(int tile, int power = 40); void extinguish(int tile);
     void explode(vec2 at, f32 r, f32 dmg, int byNation = -1, bool fire = true, f32 dig = 0, bool low = false);
-    void clearTile(int tile); void setBiome(int tile, Biome b); void setLand(int tile, int h); void addLava(int tile); void shove(vec2 at, f32 r, f32 k);
+    void clearTile(int tile); void setBiome(int tile, Biome b); void setLand(int tile, int h); void addLava(int tile, int heat = 255); void shove(vec2 at, f32 r, f32 k);
     void hazard(Hz k, vec2 at, f32 life, f32 r, f32 p = 1, vec2 vel = {}, int nation = -1, u32 cause = 0); void changeAge(Age a);
     void emit(Ev k, vec2 p, f32 z = 0, f32 v = 1, u32 col = 0xffffff) { if (fx.size() < 4000) fx.push_back({k, p, z, v, col}); }
     void remain(Rm k, int x, int y, int size, int stage, const u16* left, bool burnt, int city);
@@ -330,7 +330,7 @@ public:
     ivec2 shoreNear(vec2 a, int r, bool landSide, int comp = -1);            // comp: つながった水域の番号
     void census(); std::vector<ivec2> sitesFor(int race, int n);
 
-    struct Perf { f32 people = 0, monthly = 0, animals = 0, city = 0, nation = 0, env = 0, path = 0, total = 0; int out = 0, paths = 0; } perf;
+    struct Perf { f32 people = 0, monthly = 0, animals = 0, city = 0, nation = 0, env = 0, path = 0, total = 0; int out = 0, paths = 0; u32 slain[art::BEASTS] = {}; } perf;
     Paths* paths = nullptr; bool regDirty = true;
 
 private:
@@ -359,11 +359,12 @@ private:
     void updateOut(); void movePerson(int i); void doPaths(); void planOuting(int i); void startOuting(int i); void arrive(int i); void doneWork(int i); void goHome(int i);
     bool pickOrder(int i, Ok kind); void runOrder(const Order& o, int city, bool shown); int nearestFac(int city, int fac, vec2 at) const; void repath(int i); void updateEvac(); void dangerPass(); bool startAct(int i, Act a); bool goShip(vec2 from, vec2 to, Person& p);
     // 戦い (fight.cpp)
-    int threatNear(int i, f32 r); void fight(int i); void shoot(int i, vec2 to, f32 z, f32 dmg); void updateShots(); void forge(int i); void towers();
+    int threatNear(int i, f32 r); bool canWin(int i, int beast) const; void fight(int i);   // canWin: まわりの仲間と合わせて、その獣に勝てそうか
+    void shoot(int i, vec2 to, f32 z, f32 dmg); void updateShots(); void forge(int i); void towers();
     // 街 (city.cpp, build.cpp)
     void cityMonth(int c); void cityCensus(int c); void cityMake(int c); void cityStore(int c); void cityFlow(int c); void cityJobs(int c); void cityOrders(int c); void cityWorks(int c);
     int houseStage(const City& c, int need) const; f32 facNeed(const City& c, int kind) const; int coresOf(int nation) const; f32 storeGoal(const City& c, int r) const;
-    void cityPlan(int c); void cityScan(int c); void cityFields(int c); void cityLand(int c); void cityMood(int c); void cityTrade(int c); void citySettle(int c); void cityYear(int c); void cityHome(int c);
+    void cityPlan(int c); void cityScan(int c); void cityFields(int c); void cityLand(int c); void cityMood(int c); void cityTrade(int c); void citySettle(int c); void cityYear(int c); void cityHome(int c); void cityPlague(int c);
     bool findLot(int c, int cells, int& x, int& y, int kind); bool claim(int c, int zx, int zy); bool addField(int c); void layRoad(int c, int x, int y); u8 roadKind(const City& c) const;
     void prepareGround(int x, int y, int s); bool payFor(int c, const Cost& k); void startWork(int b, u8 work, int stage); int spareBeds(int c, int except) const; void moveOut(int b); int workers(const Building& b) const;
     // 学びと広まり (spread.cpp)
@@ -384,7 +385,8 @@ private:
     bool beastStatus(const Animal& a, int s) const { if (!(a.flags & PF_GIFT)) return false; const Gift* g = gift(a.uid); return g && (g->until[s] < 0 || g->until[s] > month()); }
     void chaseStart(int i, int tk, int target); void chaseStep(int i); void strike(int i, vec2 to); void fleeFrom(int i, vec2 from); void wander(int i, vec2 mid, f32 r); void tameThink(int i); void monsterThink(int i); void bossThink(int i); void bossTrick(int i, vec2 to);
     int preyNear(int i, f32 r) const; int manNear(const Animal& a, f32 r) const; int buildNear(vec2 at, int r, int maxLv) const; int cityNear(vec2 at, f32 r) const; void scare(int person, int beast); void beastShot(const Animal& a, vec2 to, Sk k, f32 dmg, f32 rad); void breakTile(int i, int tile);
-    void cityHerd(int c); void wildMonth(); void stockWorld(); int wildKind(int tile, Rng& r) const; int herdAt(int kind, vec2 at, int n);   // 家畜の世話, 野生の群れの入れかわり
+    void cityHerd(int c); void wildMonth(); void stockWorld(); void wildGoals(); void wildCount(); int wildKind(int tile, Rng& r) const; int herdAt(int kind, vec2 at, int n);   // 家畜の世話, 野生の群れの入れかわり
+    i32 kindN_[art::BEASTS] = {}, foes_ = 0; f32 kindGoal_[art::BEASTS] = {};   // 野生の動物の種類ごとの数と、この世界に合う数。foes_: 人をおそう魔物の数
     void updateHazards(); void updateFire(); void updateLand(); void updateWeather(); void naturalEvents(); void updateRemains(); void takeLapse();
     void bolt(vec2 at, f32 dmg, int nation = -1); bool hazardStep(Hazard& h); void disaster(); void monstersCome(); void bossCome(); void digMonth(); void lavaStep(); void seasonIce(); f32 burnable(int tile) const; std::vector<int> buildsIn(vec2 at, f32 r) const;
 };
