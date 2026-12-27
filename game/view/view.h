@@ -15,6 +15,7 @@ struct Look {                             // 見え方の設定。世界の計�
 };
 struct Pick { enum K : u8 { None, Man, Beast } kind = None; u32 uid = 0; vec2 pos; f32 z = 0; };
 struct Pop { vec2 at; f32 z = 0, t = 0, life = 1.6f, px = 22; const char* icon = ""; u32 col = 0xffffff; };   // 頭の上に浮かんで消える印。画面の部品として描く
+struct Land { f32 water = 0, shore = 0, tree = 0, lava = 0, snow = 0, sand = 0, fire = 0, lamp = 0; };    // 画面の真ん中あたりの様子 0..1 (環境音に使う)
 struct Mark { vec2 at; f32 z = 0; const char* icon = ""; f32 frac = -1; u32 col = 0xffffff; };                // その場にずっと出す印 (お気に入り・体力)
 
 class Viewer {
@@ -37,6 +38,7 @@ public:
     bool follow(vec2& p) const;                                              // 追いかけている相手の、いまの投影面の位置
 
     const Snap* now() const { return cur_.get(); }
+    Land around() const; f32 nightK() const { return night_; } vec2 lo() const { return lo_; } vec2 hi() const { return hi_; }      // lo, hi: 見えている投影面の範囲
     bool ready() const { return cur_ != nullptr; }
     vec2 shake() const { return shakeAt_; }
     std::vector<Pop> pops; std::vector<Mark> marks; std::vector<sim::FxEv> heard;      // heard: この画面で始まった出来事 (音と手ごたえに使う)
@@ -60,7 +62,7 @@ private:
     void body(const Man& m, vec2 at, f32 z, int hide, f32 t); void orbit(int k, vec2 at, f32 z, f32 sc, u32 seed);
     bool seen(vec2 p, f32 pad) const { return p.x > lo_.x - pad && p.y > lo_.y - pad && p.x < hi_.x + pad && p.y < hi_.y + pad; }
 
-    int w_ = 0, h_ = 0; std::vector<u8> z_; std::vector<std::vector<Emit>> em_;
+    int w_ = 0, h_ = 0; std::vector<u8> z_; std::vector<std::vector<Emit>> em_; std::vector<Land> land_;       // land_: 区切りごとの様子
     std::deque<std::shared_ptr<const Snap>> queue_; std::shared_ptr<const Snap> cur_; std::vector<u8> hit_, hitB_;
     render::Scene* out_ = nullptr; Rng r_{0x51ab7e11u};
     std::vector<Pt> pts_; std::vector<Flash> flash_; std::vector<Wave> wave_; std::vector<Riser> rise_; std::vector<Zap> zap_;

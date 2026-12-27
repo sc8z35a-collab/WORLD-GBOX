@@ -26,6 +26,8 @@ final class Native {
     static native void answer(boolean ok, String text);
     static native void brought(String path);
     static native void say(String text, boolean ok);
+    /** 音: 1 鳴らしてよい, 2 音楽も鳴らしてよい, 4 いまイヤホンが抜けた */
+    static native void ears(int bits);
     static native void trim();
     static native void save();
     static native String name();

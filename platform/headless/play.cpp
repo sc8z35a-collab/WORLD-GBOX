@@ -1,6 +1,6 @@
 // アプリ全体を、画面なしで動かす検証用プログラム
 //   gbox_play --host                      計算の流れ: 作る → 進める → 急に止まる → 続きを開く → 同じ世界か確かめる
-//   gbox_play --app --do="..." [--dir= --size=698x1512 --dp=1.5 --out=]   アプリ全体を、台本の指の動きで動かして写す
+//   gbox_play --app --do="..." [--dir= --size=698x1512 --dp=1.5 --out= --wav=]   アプリ全体を、台本の指の動きで動かして写す (--wav: 鳴った音も書き出す)
 //     台本 (; で区切る。場所は dp): wait 秒 | until 遊べるまで | tap x y | long x y | drag x y x y [秒] | pinch x y 幅 幅 | back | page 種類 a b c 切りかえ | power 名前 | cam x y 倍率 | speed 0..5 | answer 文字 | shot 名前 | stat
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -55,8 +55,9 @@ static int appTest(Args& a) {
     }
     g.init(std::move(p), 2); g.attach(*rp); const bool tall = H > W; g.resize((f32)W, (f32)H, dp, tall ? render::Rect{0, 34 * dp, (f32)W, (f32)H - 58 * dp} : render::Rect{34 * dp, 8 * dp, (f32)W - 58 * dp, (f32)H - 24 * dp});
     std::vector<u8> none, px(4); f64 last = nowSec(), cpu = 0, worst = 0; int frames = 0; std::map<int, int> snd;
+    std::vector<i16> pcm; std::vector<f32> au(960 * 2); const f64 a0 = nowSec(); auto listen = [&] { if (!a.count("wav")) return; for (i64 need = (i64)((nowSec() - a0) * audio::RATE) - (i64)pcm.size() / 2; need > 0;) { const int n = (int)tmin<i64>(need, 960); g.sound().mix.render(au.data(), n); for (int i = 0; i < n * 2; i++) pcm.push_back((i16)std::lrint(clamp(au[(size_t)i], -1.f, 1.f) * 32767)); need -= n; } };   // 時計に合わせて音を取り出し、最後に WAV にする
     f64 drawn = 0; auto draw = [&](std::vector<u8>& to) { rp->drawOffscreen(g.scene(), g.ui(), W, H, to); drawn = nowSec(); };   // 絵は .3 秒に 1 回だけ作り、指と部品は 1 秒 60 回で動かす
-    auto frame = [&](std::vector<u8>& to) { rp->pumpLoading(); if (const f64 rest = last + 1. / 60 - nowSec(); rest > 0) usleep((useconds_t)(rest * 1e6)); const f64 t = nowSec(); g.frame(t, (f32)(t - last)); const f64 c = nowSec() - t; cpu += c; worst = tmax(worst, c); last = t; frames++; for (auto s : g.sounds) snd[(int)s]++; if (&to != &none || nowSec() - drawn > .3) draw(to); };
+    auto frame = [&](std::vector<u8>& to) { rp->pumpLoading(); if (const f64 rest = last + 1. / 60 - nowSec(); rest > 0) usleep((useconds_t)(rest * 1e6)); const f64 t = nowSec(); g.frame(t, (f32)(t - last)); const f64 c = nowSec() - t; cpu += c; worst = tmax(worst, c); last = t; frames++; for (auto s : g.sounds) snd[(int)s]++; listen(); if (&to != &none || nowSec() - drawn > .3) draw(to); };
     auto wait = [&](f64 s) { const f64 e = nowSec() + s; do frame(none); while (nowSec() < e); }; auto at = [&](f32 x, f32 y) { return vec2{x * dp * g.config().ui, y * dp * g.config().ui}; };
     std::stringstream all(a["do"]); std::string line; while (std::getline(all, line, ';')) {
         std::stringstream q(line); std::string op; q >> op; if (op.empty()) continue; f32 x = 0, y = 0, z = 0, w = 0, s = 0;
@@ -69,7 +70,9 @@ static int appTest(Args& a) {
         else if (op == "speed") { int k = 1; q >> k; g.host().speed(k); } else if (op == "answer") { std::string t; std::getline(q >> std::ws, t); g.answer(true, t); wait(.4); } else if (op == "pause") g.pause(); else if (op == "close") { g.detach(); rp->shutdown(); rp.reset(); } else if (op == "open") { if (!open()) return 1; g.attach(*rp); last = nowSec(); const f64 t0 = nowSec(); while (nowSec() < t0 + 20 && !(rp->ready() && g.settled())) frame(none); logf("描画を作り直した: %.2f 秒", nowSec() - t0); } else if (op == "resume") { g.resume(); last = nowSec(); } else if (op == "sleep") { q >> s; usleep((useconds_t)(s * 1e6)); last = nowSec(); }
         else if (op == "shot") { std::string n; q >> n; frame(px); for (size_t i = 3; i < px.size(); i += 4) px[i] = 255; stbi_write_png((out + "/" + n + ".png").c_str(), (int)W, (int)H, 4, px.data(), (int)W * 4); } else if (op == "stat") { const auto st = g.host().status(); logf("世界 %u %dx%d %s | 1回 %.2fms 最大%.1f | %.0f回/秒 | 画面作り 平均%.2fms 最大%.1fms | 部品 %zu", st.world, st.w, st.h, st.name.c_str(), st.tickMs, st.tickMax, st.rate, cpu * 1000 / tmax(1, frames), worst * 1000, g.ui().prims.size()); } else logf("分からない命令: %s", op.c_str());
     }
-    g.quit(20); if (rp) { g.detach(); rp->shutdown(); } std::string t; for (auto& [k, n] : snd) t += fmt(" %d:%d", k, n); logf("%d 枚 ・ 音%s", frames, t.c_str()); return 0;
+    g.quit(20); if (rp) { g.detach(); rp->shutdown(); } std::string t; for (auto& [k, n] : snd) t += fmt(" %d:%d", k, n); logf("%d 枚 ・ 音%s", frames, t.c_str());
+    if (a.count("wav")) if (FILE* f = std::fopen(a["wav"].c_str(), "wb")) { const u32 n = (u32)pcm.size() * 2, h[11] = {0x46464952, 36 + n, 0x45564157, 0x20746d66, 16, 0x00020001, (u32)audio::RATE, (u32)audio::RATE * 4, 0x00100004, 0x61746164, n}; std::fwrite(h, 4, 11, f); std::fwrite(pcm.data(), 2, pcm.size(), f); std::fclose(f); logf("音 %.1f 秒を書いた (声 %d)", (f64)pcm.size() / 2 / audio::RATE, g.sound().mix.voices()); }
+    return 0;
 }
 
 int main(int argc, char** argv) {

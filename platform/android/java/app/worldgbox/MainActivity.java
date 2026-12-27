@@ -15,6 +15,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.graphics.PixelFormat;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.VibrationAttributes;
@@ -24,6 +25,7 @@ import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Display;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -49,6 +51,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private static final int PICK_SAVE = 1, PICK_OPEN = 2, ASK_NOTE = 3;
 
     private Canvas canvas;
+    private Ears ears;
     private SplashScreenView splash;
     private boolean ready, brief, opened;                                // ready: 1 枚目の絵が出た / brief: 書類選びなど、すぐ戻る用事 / opened: 前に出ている
     private String shareFrom;
@@ -80,6 +83,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         getSplashScreen().setOnExitAnimationListener(v -> { if (ready) v.remove(); else splash = v; });   // 1 枚目の絵ができるまで、起動の絵を残す
 
         Home.start(this, false);
+        ears = new Ears(this);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);                // 音量ボタンは、いつもゲームの音を変える
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.night));
         canvas = new Canvas(this);
@@ -100,12 +105,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         WorldService.end(this);
         WorldService.battery(this);
         Native.enter();
+        ears.open();
     }
 
     @Override protected void onResume() { super.onResume(); brief = false; }   // 書類選びなどから戻った
 
     @Override protected void onStop() {
         opened = false;
+        ears.close();
         final boolean quick = brief && !isFinishing();
         brief = false;
         if (Native.leave(quick)) WorldService.begin(this);               // 世界はこのまま進む。見守るサービスを始める
@@ -118,6 +125,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) full(); else Native.cancel(); }
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) ears.back();
+        return super.dispatchKeyEvent(e);
+    }
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) Native.trim(); }
 
     // ---- 面

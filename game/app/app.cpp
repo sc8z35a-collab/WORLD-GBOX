@@ -22,7 +22,7 @@ void App::init(Platform p, int workers, bool outside, bool stopped) {
     else if (!outside) demo();
 }
 void App::attach(render::Renderer& r) {
-    r_ = &r; r.apply(cfg_.gfx); r.loadIcons(k_.d); u32 pal[256]; for (int i = 0; i < 256; i++) pal[i] = Color(PALETTE[i]).packed(); r.setPalette(pal); listFresh_ = preShown_ = preAsked_ = false; filmAt_ = -1;
+    r_ = &r; sound_.init((int)std::thread::hardware_concurrency()); r.apply(cfg_.gfx); r.loadIcons(k_.d); u32 pal[256]; for (int i = 0; i < 256; i++) pal[i] = Color(PALETTE[i]).packed(); r.setPalette(pal); listFresh_ = preShown_ = preAsked_ = false; filmAt_ = -1;
     if (!world_) { if (!away_ && !was_.ok && st_.phase == Phase::Empty && host_.status().phase == Phase::Empty) demo(); return; }
     r.newMap(st_.w, st_.h); tilesGot_ = 0; for (auto& b : built_) b.clear(); if (owner_) r.uploadOwner(*owner_); if (const auto s = slow()) for (const auto& n : s->nations) r.setTeam(n.id + 1, Color(n.c0).packed(), Color(n.c1).packed()); host_.resend();
 }
@@ -174,14 +174,14 @@ void App::enter() {
     else { host_.owe(n); toast("留守の間の " + yr + "ぶんを、速く進めて追いつきます", "clock", 0, 6); }
 }
 bool App::pause(bool brief) {
-    cancel(); if (dirtyCfg_) { cfg_.save(cfgPath_); dirtyCfg_ = false; } if (away_) return true; if (scr_ != Scr::Play || st_.phase != Phase::Ready) { host_.speed(0); return false; } awayYear_ = view_.now() ? view_.now()->year : 0; awayAt_ = nowSec(); if (steer_) unfollow(); host_.save(SK_AWAY, 1, true);
+    cancel(); sound_.mix.open(false); if (dirtyCfg_) { cfg_.save(cfgPath_); dirtyCfg_ = false; } if (away_) return true; if (scr_ != Scr::Play || st_.phase != Phase::Ready) { host_.speed(0); return false; } awayYear_ = view_.now() ? view_.now()->year : 0; awayAt_ = nowSec(); if (steer_) unfollow(); host_.save(SK_AWAY, 1, true);
     if (cfg_.away && !paused_ && !brief) { away_ = true; host_.away(true, low_ ? 1 : cfg_.awaySpeed); return true; } host_.speed(0); return false;
 }
 void App::halt() { if (!away_) return; away_ = false; paused_ = true; host_.speed(0); host_.away(false); host_.save(SK_AUTO, 0, true); }
 void App::battery(int pct, bool charging) {                             // 残り 15% から 1 倍、残り 5% からは 1 分ごとにセーブ
     const bool low = !charging && pct <= 15; if (low != low_) { low_ = low; if (away_) host_.away(true, low ? 1 : cfg_.awaySpeed); } host_.autoSec = !charging && pct <= 5 ? 60 : cfg_.autoMin * 60;
 }
-void App::resume() { touched_ = now_ = nowSec(); if (away_) { away_ = false; host_.away(false); leaving_ = true; if (!cfg_.knowAway && p_.phone) { stack_.clear(); push({Sheet::Guide, {}}); } } if (scr_ == Scr::Play) host_.speed(paused_ ? 0 : speed_); else host_.speed(mine_ ? 0 : 1); }
+void App::resume() { touched_ = now_ = nowSec(); sound_.mix.open(true); if (away_) { away_ = false; host_.away(false); leaving_ = true; if (!cfg_.knowAway && p_.phone) { stack_.clear(); push({Sheet::Guide, {}}); } } if (scr_ == Scr::Play) host_.speed(paused_ ? 0 : speed_); else host_.speed(mine_ ? 0 : 1); }
 void App::quit(f64 sec) { if (dirtyCfg_) cfg_.save(cfgPath_); if (scr_ == Scr::Play && st_.phase == Phase::Ready) { host_.away(false); host_.save(SK_AWAY, 1, true); host_.flushSaves(sec); } host_.stop(); }
 
 // ------------------------------------------------------------ 計算の流れからの受けとり
@@ -218,7 +218,17 @@ void App::frame(f64 now, f32 dt) {
     view::Look lk; lk.sky = cfg_.sky; lk.amount = cfg_.amount; lk.calm = cfg_.calm; lk.border = cfg_.border; lk.fill = cfg_.fill; if (!stack_.empty() && stack_.back().k == Sheet::Page && stack_.back().q.kind == ui::PG_NATION) lk.nation = stack_.back().q.a; if (tool_.i >= 0 && powers()[(size_t)tool_.i].use == Use::Pick) { lk.fill = tmax(lk.fill, .24f); if (tool_.half && powers()[(size_t)tool_.i].kind != GP_CEDE) lk.nation = tool_.a; }
     sc_.cam = cam_; if (!cfg_.calm) sc_.cam.pos += view_.shake(); sc_.brush = {}; if (world_) { view_.frame(now, dt_, k_.scr, lk, sc_); jolt = view_.jolt; const f32 hx = k_.scr.x * .5f / cam_.ppt; for (const auto& e : view_.heard) { const f32 dx = (e.pos.x - cam_.pos.x) / hx, dy = (e.pos.y - cam_.pos.y) / (k_.scr.y * .5f / cam_.ppt), far = tmax(std::fabs(dx), std::fabs(dy)); heard.push_back({e, sat(1.25f - far * .55f) * sat(cam_.ppt / (k_.dp * 3)), clamp(dx, -1.f, 1.f)}); } } else sc_.units.clear();
     if (aiming_ && tool_.i >= 0) { const PowerDef& d = powers()[(size_t)tool_.i]; const vec2 g = view_.ground(Viewer::plane(cam_, k_.scr, aim_)); f32 r = tool_.r; if (d.opt == Opt::Bomb) r = d.r * BOMB_R[tool_.size]; sc_.brush.pos = g; sc_.brush.radius = tmax(.6f, r); sc_.brush.shape = 1; const bool bad = d.tab == Tab::Woe || d.tab == Tab::Bomb; sc_.brush.col = bad ? Color{255, 107, 66} : Color{255, 219, 107}; }
-    if (scr_ == Scr::Play) hud(); else title(); making(); confirmBox(); tip(); if (cfg_.perf) perfBox(k_.safe.y + (scr_ == Scr::Play ? k_.u(64) : k_.u(8))); if (k_.taps && sounds.empty()) snd(Snd::Tap); k_.end(); if (dirtyCfg_ && now - cfgAt_ > 2) { cfg_.save(cfgPath_); dirtyCfg_ = false; } cpu_ += ((f32)(nowSec() - began) * 1000 - cpu_) * .04f;
+    if (scr_ == Scr::Play) hud(); else title(); making(); confirmBox(); tip(); if (cfg_.perf) perfBox(k_.safe.y + (scr_ == Scr::Play ? k_.u(64) : k_.u(8))); if (k_.taps && sounds.empty()) snd(Snd::Tap); k_.end(); listen(); sound_.frame(ear_, sounds, heard); if (dirtyCfg_ && now - cfgAt_ > 2) { cfg_.save(cfgPath_); dirtyCfg_ = false; } cpu_ += ((f32)(nowSec() - began) * 1000 - cpu_) * .04f;
+}
+void App::listen() {
+    audio::Ear& e = ear_; e.dt = dt_; e.master = cfg_.master; e.music = cfg_.music; e.sfx = cfg_.sfx; e.play = scr_ == Scr::Play; const view::Snap* s = world_ && placed_ ? view_.now() : nullptr; e.world = s != nullptr; if (!s) { earAt_ = -1; return; }
+    e.near = smoothstep(2.5f, 13.f, cam_.ppt / k_.dp); e.paused = !s->moving; if (now_ - earAt_ < .12) return; earAt_ = now_;                                       // 数えるのは 1 秒に 8 回ほどでよい
+    const view::Land l = view_.around(); e.water = l.water; e.shore = l.shore; e.tree = l.tree; e.lava = l.lava; e.snow = l.snow; e.sand = l.sand; e.fire = tmin(1.f, l.fire * .4f + (f32)s->flames.size() / 9.f); e.night = view_.nightK(); e.day = 1 - e.night; e.season = s->season; e.rain = s->rain; e.storm = s->storm; e.cold = s->cold; e.top = s->topLevel; e.seed = world_;
+    const vec2 lo = view_.lo(), hi = view_.hi(), m = (lo + hi) * .5f, half = (hi - lo) * .5f; const f32 R = 8 + length(half) * .6f; auto ear = [&](vec2 at, f32& pan) { const vec2 d = at - m; pan = clamp(d.x / tmax(half.x, 1.f), -1.f, 1.f); return sat(1.3f - tmax(std::fabs(d.x) / tmax(half.x, 1.f), std::fabs(d.y) / tmax(half.y, 1.f)) * .7f); };
+    e.town = e.crowd = 0; if (s->slow) for (const auto& c : s->slow->cities) { const f32 k = sat(1.25f - length(view_.lift(c.pos, c.z) - m) / (R + 5 + std::sqrt((f32)c.pop) * .55f)) * sat(.3f + (f32)c.pop / 260.f); if (k > e.town) { e.town = k; e.crowd = sat((f32)c.pop / 420.f + .15f); e.era = c.level; e.race = c.race; } }
+    int fight = 0; for (const auto& q : s->men) fight += q.act == (u8)sim::Act::Fight; e.battle = sat((f32)fight / 16.f + (f32)s->flies.size() / 60.f); e.doom = e.whirl = e.wave = e.quake = 0; f32 pan = 0;
+    for (const auto& q : s->perils) { const f32 k = ear(q.b, pan); switch (q.kind) { case sim::Hz::Tornado: case sim::Hz::Storm: e.whirl = tmax(e.whirl, k); break; case sim::Hz::Tsunami: e.wave = tmax(e.wave, k); e.doom = tmax(e.doom, k); break; case sim::Hz::Quake: e.quake = tmax(e.quake, k); break; case sim::Hz::Volcano: e.quake = tmax(e.quake, k * .7f); e.doom = tmax(e.doom, k); break; case sim::Hz::BlackHole: e.doom = 1; e.whirl = tmax(e.whirl, k); break; case sim::Hz::Portal: e.doom = tmax(e.doom, k); break; default: break; } }
+    e.calls.clear(); const size_t step = tmax<size_t>(1, s->beastV.size() / 40); for (size_t i = 0; i < s->beastV.size(); i += step) { const auto& b = s->beastV[i]; const bool boss = sim::beastDef(b.kind).flags & sim::BF_BOSS; const f32 k = ear(b.b, pan) * (boss ? 1.f : e.near); if (boss && k > .2f) e.doom = 1; if (k > .15f && !(b.fl & view::UF_SLEEP)) e.calls.push_back({b.kind, k, pan, b.state == sim::BS_STRIKE}); }
 }
 std::string App::report() const {
     static const char* const Q[] = {"通常", "高画質", "超高画質"}; std::string o; const auto& g = cfg_.gfx;

@@ -30,11 +30,23 @@ u32 blend(u32 a, u32 b, f32 t) { const Color c = mix(Color(a), Color(b), t); ret
 }  // namespace
 
 void Viewer::reset(int w, int h) {
-    w_ = w; h_ = h; z_.assign((size_t)w * (size_t)h, 0); em_.assign((size_t)(w / CHUNK) * (size_t)(h / CHUNK), {}); queue_.clear(); cur_.reset(); hit_.clear(); hitB_.clear();
+    w_ = w; h_ = h; z_.assign((size_t)w * (size_t)h, 0); em_.assign((size_t)(w / CHUNK) * (size_t)(h / CHUNK), {}); land_.assign(em_.size(), {}); queue_.clear(); cur_.reset(); hit_.clear(); hitB_.clear();
     pts_.clear(); flash_.clear(); wave_.clear(); rise_.clear(); zap_.clear(); pops.clear(); marks.clear(); heard.clear(); shakeK_ = white_ = wet_ = rain_ = storm_ = smog_ = tintK_ = 0; jolt = 0; dayK_ = 1;
 }
-void Viewer::take(const ChunkTiles& c) { for (int y = 0; y < CHUNK; y++) for (int x = 0; x < CHUNK; x++) z_[(size_t)((c.cy * CHUNK + y) * w_ + c.cx * CHUNK + x)] = (u8)(c.tile[y * CHUNK + x] >> 8); }
-void Viewer::take(const Statics& s) { em_[(size_t)(s.s.cy * (w_ / CHUNK) + s.s.cx)] = s.em; }
+void Viewer::take(const ChunkTiles& c) {
+    int n[5]{}; for (int y = 0; y < CHUNK; y++) for (int x = 0; x < CHUNK; x++) { const int k = y * CHUNK + x; const u32 t = c.tile[k], g = t & 63, sea = t >> 6 & 1, d = c.aux[k] >> 8 & 255; z_[(size_t)((c.cy * CHUNK + y) * w_ + c.cx * CHUNK + x)] = (u8)(t >> 8); n[0] += (int)sea; n[1] += sea && d < 128 + 20; n[2] += g == (u32)art::Ground::Lava; n[3] += (c.aux[k] >> 16 & 255) > 150; n[4] += g >= (u32)art::Ground::Sand && g <= (u32)art::Ground::RedDesert; }
+    Land& l = land_[(size_t)(c.cy * (w_ / CHUNK) + c.cx)]; constexpr f32 K = 1.f / (CHUNK * CHUNK); l.water = (f32)n[0] * K; l.shore = tmin(1.f, (f32)n[1] * K * 7); l.lava = tmin(1.f, (f32)n[2] * K * 12); l.snow = (f32)n[3] * K; l.sand = (f32)n[4] * K;
+}
+void Viewer::take(const Statics& s) {
+    const size_t k = (size_t)(s.s.cy * (w_ / CHUNK) + s.s.cx); em_[k] = s.em; int tree = 0, fire = 0, lamp = 0; for (const Inst& i : s.s.inst) { const int q = (int)(i.spr & 0xffff); tree += q >= art::sprTree(0, 0) && q < art::sprTree(0, 0) + art::TREES * 4; } for (const Emit& e : s.em) { fire += e.kind == Em::Fire; lamp += e.kind == Em::Window || e.kind == Em::Lamp || e.kind == Em::Neon; }
+    Land& l = land_[k]; l.tree = tmin(1.f, (f32)tree / 190.f); l.fire = tmin(1.f, (f32)fire / 6.f); l.lamp = tmin(1.f, (f32)lamp / 60.f);
+}
+Land Viewer::around() const {                                             // 真ん中に近い区切りほど重く見る
+    static constexpr f32 Land::* M[] = {&Land::water, &Land::shore, &Land::tree, &Land::lava, &Land::snow, &Land::sand, &Land::fire, &Land::lamp}; Land o; if (land_.empty()) return o; const vec2 m = (lo_ + hi_) * .5f; const f32 R = tmax(26.f, length(hi_ - lo_) * .42f); const int cw = w_ / CHUNK, ch = h_ / CHUNK; f32 sum = 1e-4f;
+    for (int y = tmax(0, ifloor((m.y - R) / CHUNK)); y <= tmin(ch - 1, ifloor((m.y + R) / CHUNK)); y++) for (int x = tmax(0, ifloor((m.x - R) / CHUNK)); x <= tmin(cw - 1, ifloor((m.x + R) / CHUNK)); x++) {
+        const f32 k = sq(sat(1.25f - length(vec2{((f32)x + .5f) * CHUNK, ((f32)y + .5f) * CHUNK} - m) / (R + 12))); if (k <= 0) continue; const Land& l = land_[(size_t)(y * cw + x)]; sum += k; for (auto f : M) o.*f += l.*f * k; }
+    for (auto f : M) o.*f /= sum; return o;
+}
 
 ViewReq Viewer::request(const Camera& cam, vec2 screen, int cw, int ch, int top) {
     ViewReq q; const vec2 half = screen * (.5f / cam.ppt); q.ppt = cam.ppt; q.mid = cam.pos; q.lo = {cam.pos.x - half.x - 1, cam.pos.y - half.y - 5.2f}; q.hi = {cam.pos.x + half.x + 1, cam.pos.y + half.y + 1}; if (cam.ppt < 3) return q;

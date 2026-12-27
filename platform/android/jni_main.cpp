@@ -19,6 +19,7 @@
 #include "game/app/save.h"
 #include "game/sim/data.h"
 #include "platform/android/perf.h"
+#include "platform/android/sound.h"
 
 namespace gb::droid {
 namespace {
@@ -38,7 +39,7 @@ std::string fromJava(JNIEnv* e, jstring s) {
 }
 
 struct Msg {
-    enum K : u8 { Window, Gone, Layout, Down, Move, Up, Cancel, Back, Leave, Enter, Halt, Battery, Answer, Brought, Say, Trim, Save } k = Cancel;
+    enum K : u8 { Window, Gone, Layout, Down, Move, Up, Cancel, Back, Leave, Enter, Halt, Battery, Answer, Brought, Say, Trim, Save, Ears } k = Cancel;
     int a = 0, b = 0; f32 v[8]{}; std::string s; ANativeWindow* win = nullptr; std::shared_ptr<std::promise<int>> done;
 };
 
@@ -54,7 +55,7 @@ public:
 
 private:
     AAssetManager* assets_ = nullptr; std::string dir_, cache_, device_, crash_; std::mutex m_; std::deque<Msg> q_; ALooper* looper_ = nullptr; AChoreographer* chor_ = nullptr; JNIEnv* env_ = nullptr;
-    std::unique_ptr<app::App> app_; std::unique_ptr<render::Renderer> r_; VkSurfaceKHR surf_ = VK_NULL_HANDLE; ANativeWindow* win_ = nullptr; u32 w_ = 0, h_ = 0; Perf perf_;
+    std::unique_ptr<app::App> app_; std::unique_ptr<render::Renderer> r_; VkSurfaceKHR surf_ = VK_NULL_HANDLE; ANativeWindow* win_ = nullptr; u32 w_ = 0, h_ = 0; Perf perf_; Speaker spk_; int ears_ = 3;
     bool visible_ = false, posted_ = false, tick_ = false, shown_ = false, cacheSaved_ = false, broken_ = false, loading_ = false; i64 frameNs_ = 0, periodNs_ = 0; f64 next_ = 0, last_ = 0, closeAt_ = 0, readyAt_ = 0; int fps_ = 0; std::map<std::string, AAsset*> open_;
 
     void java(Up what, int n = 0, const std::string& a = {}, const std::string& b = {}) {
@@ -104,6 +105,7 @@ private:
                 case Msg::Brought: a.brought(m.s); break;
                 case Msg::Say: a.say(m.s, m.a != 0); break;
                 case Msg::Trim: if (!visible_) closeAt_ = nowSec(); break;
+                case Msg::Ears: if (m.a < 0) { spk_.cut(); break; } if (m.a & 4 && ears_ & 1 && a.config().master > 0) a.say("イヤホンがはずれたので、音を止めました。音量ボタンを押すと、また鳴ります", true); ears_ = m.a & 3; a.sound().music((ears_ & 2) != 0); break;   // 1 鳴らしてよい, 2 音楽も, 4 イヤホンが抜けた / 負: 出口が切れた
                 case Msg::Save: if (a.playing()) { a.host().save(app::SK_AWAY, 1, true); a.host().flushSaves(3); } break;
             }
             if (m.done) m.done->set_value(out);
@@ -130,9 +132,10 @@ private:
         if (!sim::loadData([this](const char* n) { const auto d = asset((std::string("data/") + n).c_str()); return std::string((const char*)d.data(), d.size()); })) { broken_ = true; java(U_FAIL, 0, "データを読めません"); }
         app_ = std::make_unique<app::App>(); app::Platform p; p.dir = dir_; p.ask = [this](const std::string& t, const std::string& s, int n) { java(U_ASK, n, t, s); }; p.buzz = [this](int k) { if (app_->config().buzz) java(U_BUZZ, k); }; p.phone = [this](app::Phone k) { java(U_PHONE, (int)k); }; p.leave = [this] { java(U_LEAVE); };
         p.share = [this](const std::string& f, const std::string& n) { java(U_SHARE, 0, f, n); }; p.bring = [this] { java(U_BRING); }; p.copy = [this](const std::string& s) { java(U_COPY, 0, s); }; p.report = [this] { return report(); };
-        const int cores = (int)std::thread::hardware_concurrency(); app_->init(std::move(p), clamp(cores - 3, 2, 5), outside, stopped); for (int i = 0; i < 200 && app_->host().threads().size() < 2; i++) usleep(1000); perf_.start(gettid(), app_->host().threads()); up.set_value();
+        const int cores = (int)std::thread::hardware_concurrency(); app_->init(std::move(p), clamp(cores - 3, 2, 5), outside, stopped); for (int i = 0; i < 200 && app_->host().threads().size() < 2; i++) usleep(1000); perf_.start(gettid(), app_->host().threads()); spk_.init(&app_->sound().mix, [this] { Msg m; m.k = Msg::Ears; m.a = -1; post(std::move(m)); }); bool fading = false; up.set_value();
         for (;;) {
-            int wait = -1; if (r_ && !visible_ && closeAt_ > 0) wait = (int)clamp((closeAt_ - nowSec()) * 1000 + 1, 0., 60000.); else if (app_->away()) wait = 10000; else if (visible_ && win_ && r_ && !r_->hasWindow()) wait = 60; ALooper_pollOnce(tick_ ? 0 : wait, nullptr, nullptr, nullptr); drain();
+            int wait = -1; if (r_ && !visible_ && closeAt_ > 0) wait = (int)clamp((closeAt_ - nowSec()) * 1000 + 1, 0., 60000.); else if (app_->away()) wait = 10000; else if (visible_ && win_ && r_ && !r_->hasWindow()) wait = 60; if (fading) wait = wait < 0 ? 15 : tmin(wait, 15); ALooper_pollOnce(tick_ ? 0 : wait, nullptr, nullptr, nullptr); drain();
+            fading = spk_.poll(visible_ && ears_ & 1 && app_->config().master > 0, nowSec());   // 画面の外では鳴らさない
             const bool live = visible_ && win_ && r_ && surf_ && r_->hasWindow(); if (live && !posted_) { posted_ = true; AChoreographer_postVsyncCallback(chor_, onVsync, this); }   // 次の合図を先に頼んでおく
             if (tick_) { tick_ = false; if (live) frame(); } if (visible_ && win_ && r_ && surf_ && !r_->hasWindow()) { r_->setWindow(w_, h_); if (!r_->hasWindow()) usleep(50000); }
             if (r_ && !visible_ && closeAt_ > 0 && nowSec() >= closeAt_) closeRenderer();   // 画面の外では、絵のメモリを全部返す
@@ -141,7 +144,7 @@ private:
     }
     std::string report() {
         std::string o = perf_.text() + fmt(" ・ 画面 %.0f Hz\n", periodNs_ > 0 ? 1e9 / (f64)periodNs_ : 0.); std::vector<u8> b; long rss = 0, swap = 0, anon = 0; if (FILE* f = fopen("/proc/self/status", "r")) { char l[256]; while (fgets(l, sizeof l, f)) { sscanf(l, "VmRSS: %ld", &rss); sscanf(l, "RssAnon: %ld", &anon); sscanf(l, "VmSwap: %ld", &swap); } fclose(f); }
-        o += fmt("メモリ %ld MB (自分の分 %ld ・ 退避 %ld)\n", rss >> 10, anon >> 10, swap >> 10); if (r_) { const auto& c = r_->device().caps; o += fmt("%s ・ Vulkan %u.%u.%u ・ ドライバー %x\n", c.name.c_str(), VK_API_VERSION_MAJOR(c.api), VK_API_VERSION_MINOR(c.api), VK_API_VERSION_PATCH(c.api), c.driver); } o += device_ + "\n"; if (!crash_.empty()) o += "前に落ちたときの記録:\n" + crash_; return o;
+        o += fmt("メモリ %ld MB (自分の分 %ld ・ 退避 %ld)\n", rss >> 10, anon >> 10, swap >> 10); if (r_) { const auto& c = r_->device().caps; o += fmt("%s ・ Vulkan %u.%u.%u ・ ドライバー %x\n", c.name.c_str(), VK_API_VERSION_MAJOR(c.api), VK_API_VERSION_MINOR(c.api), VK_API_VERSION_PATCH(c.api), c.driver); } o += spk_.text() + "\n" + device_ + "\n"; if (!crash_.empty()) o += "前に落ちたときの記録:\n" + crash_; return o;
     }
 };
 Engine* eng = nullptr;                                                    // 作ったら、アプリが終わるまで消さない
@@ -166,6 +169,7 @@ J(void, battery)(JNIEnv*, jclass, jint pct, jboolean charging) { if (eng) eng->p
 J(void, answer)(JNIEnv* e, jclass, jboolean ok, jstring s) { if (!eng) return; Msg m = msg(Msg::Answer, ok); m.s = fromJava(e, s); eng->post(std::move(m)); }
 J(void, brought)(JNIEnv* e, jclass, jstring s) { if (!eng) return; Msg m = msg(Msg::Brought); m.s = fromJava(e, s); eng->post(std::move(m)); }
 J(void, say)(JNIEnv* e, jclass, jstring s, jboolean ok) { if (!eng) return; Msg m = msg(Msg::Say, ok); m.s = fromJava(e, s); eng->post(std::move(m)); }
+J(void, ears)(JNIEnv*, jclass, jint bits) { if (eng) eng->post(msg(Msg::Ears, bits)); }
 J(void, trim)(JNIEnv*, jclass) { if (eng) eng->post(msg(Msg::Trim)); }
 J(void, save)(JNIEnv*, jclass) { if (eng) eng->call(msg(Msg::Save)); }
 J(jstring, name)(JNIEnv* e, jclass) { return toJava(e, eng ? eng->host().status().name : std::string()); }

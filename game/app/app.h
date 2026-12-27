@@ -7,6 +7,7 @@
 
 #include "game/app/config.h"
 #include "game/app/host.h"
+#include "game/audio/sound.h"
 #include "game/render/renderer.h"
 #include "game/sim/powers.h"
 #include "game/ui/docview.h"
@@ -25,8 +26,7 @@ struct Platform {                                                         // 外
     std::function<std::string()> report; std::function<void(const std::string&)> copy;   // 動きの記録を文にする / 文をコピーする
 };
 
-enum class Snd : u8 { Tap, Open, Close, Pick, Deny, Dab, Notice, Big, Save, Tick, COUNT };   // 画面の部品の音
-struct Heard { sim::FxEv ev; f32 gain = 1, pan = 0; };                    // 世界の音。gain, pan: 画面の真ん中からの遠さと左右
+using audio::Snd; using audio::Heard;
 
 class App {
 public:
@@ -48,6 +48,7 @@ public:
     Host& host() { return host_; } Config& config() { return cfg_; } void heat(f32 k) { host_.heat(k); }
     bool away() const { return away_; } bool playing() const { return scr_ == Scr::Play; }
     std::vector<Snd> sounds; std::vector<Heard> heard; f32 jolt = 0;       // このフレームの音と、強い衝撃
+    audio::Sound& sound() { return sound_; }                              // 鳴らす所。外側は sound().mix.render() で音を取り出す
 
     // 検証用プログラムから使う
     void open(const ui::PageReq& q) { push({Sheet::Page, q}); } render::Camera& camera() { return cam_; } bool settled() const; const ui::Kit& kit() const { return k_; } bool pick(const std::string& power); u32 firstUid() const; void openSave(const std::string& path) { depart(); host_.load(path); }
@@ -60,6 +61,7 @@ private:
     struct Toast { std::string text, icon; f64 t0; f32 life; u32 col; vec2 at{-1, -1}; u32 id = 0; int kind = 0; };   // kind 0 短い言葉 1 新しい出来事
 
     // ---- app.cpp
+    void listen();                                                        // いまの場面を、音のために書き出す
     void swapWorld(); void receive(f64 now); void camera(f32 dt); void hands(f32 dt); vec2 middle() const; void clampCam();
     void tapWorld(vec2 px); void longWorld(vec2 px); void dab(vec2 px, bool first); void usePower(vec2 ground, vec2 from); void useWorld(int i); void choose(int i, bool quiet = false); void pickFor(vec2 px); i32 nationAt(vec2 g) const; int cityNear(vec2 px, f32 dp) const; bool houseAt(vec2 plane, ivec2& tile) const;
     void fly(vec2 g, f32 ppt = 0); void follow(u32 uid, bool beast); void unfollow(); void steer(u32 uid, bool beast); void act(const ui::Act& a); void push(Sheet s); void pop(); void shut(); void ask(const std::string& title, const std::string& text, int max, std::function<void(const std::string&)> f); void toast(const std::string& s, const std::string& icon = "", u32 col = 0, f32 life = 3.2f); void snd(Snd s) { sounds.push_back(s); }
@@ -69,7 +71,7 @@ private:
     // ---- screens.cpp: 題名・世界作り・セーブ・設定・タイムラプス
     void title(); void making(); void newWorld(render::Rect r); void saves(render::Rect r); void settings(render::Rect r); void lapse(render::Rect r); void guide(render::Rect r); void confirmBox(); void logo(vec2 c, f32 s); void preview(); void thumbs(); void lapseTo(int i);
 
-    render::Renderer* r_ = nullptr; Platform p_; Config cfg_; Host host_; ui::Kit k_; view::Viewer view_; ui::DocView doc_; std::string cfgPath_; bool dirtyCfg_ = false; f64 cfgAt_ = 0;
+    render::Renderer* r_ = nullptr; Platform p_; Config cfg_; Host host_; ui::Kit k_; view::Viewer view_; ui::DocView doc_; audio::Sound sound_; audio::Ear ear_; f64 earAt_ = -1; std::string cfgPath_; bool dirtyCfg_ = false; f64 cfgAt_ = 0;
     Scr scr_ = Scr::Title; Out out_; Status st_; u32 world_ = 0; render::Scene sc_; render::Camera cam_; view::ViewReq req_; std::shared_ptr<const std::vector<u16>> owner_; std::vector<std::vector<render::Inst>> built_; int tilesGot_ = 0; bool placed_ = false; f64 now_ = 0; f32 dt_ = .016f;
     // カメラ
     vec2 vel_; bool flying_ = false; vec2 to_; f32 toPpt_ = 0; u32 follow_ = 0; bool followBeast_ = false; f64 followAt_ = 0; bool steer_ = false; vec2 stick_; f64 stickAt_ = 0; f32 minPpt_ = 1, maxPpt_ = 160;

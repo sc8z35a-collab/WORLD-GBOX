@@ -47,6 +47,10 @@ else()
   # 1 枚の絵を写す道具と、アプリ全体を台本どおりに動かして写す道具
   add_executable(gbox_headless platform/headless/main.cpp)
   target_link_libraries(gbox_headless PRIVATE gbox_all)
+  add_executable(gbox_sound platform/headless/soundtest.cpp game/audio/clips.cpp game/audio/score.cpp engine/audio/mixer.cpp engine/core/base.cpp engine/core/jobs.cpp)
+  target_include_directories(gbox_sound PRIVATE ${CMAKE_SOURCE_DIR})
+  target_compile_options(gbox_sound PRIVATE -O2 -g1 -march=x86-64-v3)
+  target_link_libraries(gbox_sound PRIVATE Threads::Threads)
   add_executable(gbox_play platform/headless/play.cpp)
   target_link_libraries(gbox_play PRIVATE gbox_all)
   # 画面なしで世界だけを進める道具
