@@ -197,7 +197,7 @@ bool Sim::startAct(int i, Act a) {
 void Sim::goHome(int i) {
     Person& p = P[(size_t)i]; const City* c = p.city >= 0 ? &C[(size_t)p.city] : nullptr; p.act = (u8)Act::Home; p.phase = 0; p.goal = -1;
     p.flags &= (u16)~PF_TRAVEL; const bool toWork = p.home >= 0 && p.last == p.home + 1 && p.work >= 0 && B[(size_t)p.work].done;   // 家から出た人は職場へ、職場から出た人は家へ
-    int b = toWork ? p.work : (p.home >= 0 ? p.home : (c ? c->hall : -1));
+    int b = toWork ? p.work : (p.home >= 0 ? p.home : (c ? c->hall : -1)); if (b >= 0 && B[(size_t)b].burning) b = c && c->hall >= 0 && !B[(size_t)c->hall].burning ? c->hall : -1;   // 燃えている家には入らない
     if (b < 0) { p.act = (u8)Act::Rest; p.phase = 1; p.timer = (i16)rng.irange(60, 160); X[(size_t)i].why = W_NOHOME; return; }   // 帰る所がない: その場で野宿
     p.target = b; if (!go(i, B[(size_t)b].door())) goIn(i, b);
 }
@@ -329,7 +329,7 @@ void Sim::updateEvac() {                     // こわれた建物の人は、1 
         while (n-- > 0) {
             const int i = e.who.back(); e.who.pop_back(); Person& p = P[(size_t)i]; if (!p.alive() || p.at != -2) continue;
             const int civ = rule(RU_CIVIL, p.nation, p.race); f32 h = e.harm * (p.job == (u8)Job::Soldier ? 1.f : (civ == 0 ? 1.f : (civ == 1 ? .3f : 0.f)));
-            goOut(i, e.pos + vec2{rng.range(-2.5f, 2.5f), rng.range(-1.2f, .4f)}); remember(i, Mem::Homeless, -40);
+            goOut(i, e.pos + vec2{rng.range(-2.5f, 2.5f), rng.range(-1.2f, .4f)}); if (p.home < 0) remember(i, Mem::Homeless, -40);
             if (rng.chance(h)) { damage(i, (f32)p.hpMax * rng.range(.4f, 1.5f), CA_FALL, e.byNation); if (!p.alive()) continue; }
             p.last = 0; goHome(i);
         }

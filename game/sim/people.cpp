@@ -188,7 +188,13 @@ void Sim::damage(int i, f32 d, int cause, int byNation, int byPerson) {
     Person& p = P[(size_t)i]; if (!p.alive()) return;
     if (p.flags & PF_GIFT) { if (status(p, ST_GUARD)) return; if (const Gift* g = gift(p.uid); g && g->shield) d *= .5f; }
     d /= mul(i, M_TOUGH); p.hp = (i16)(p.hp - (int)tmax(1.f, d)); if (d > 4) emit(Ev::Hit, p.pos, .7f);
-    if (p.hp <= 0) { kill(i, cause, byNation, byPerson); return; }
+    if (p.hp <= 0) {
+        const int bed = p.city < 0 ? -1 : (p.home >= 0 && B[(size_t)p.home].done && !B[(size_t)p.home].burning ? p.home : C[(size_t)p.city].hall);
+        if ((cause != CA_WAR && cause != CA_BEAST) || bed < 0 || p.at >= 0 || rule(RU_HEAL, p.nation, p.race) == 2 || !rng.chance(cause == CA_WAR ? .55f : .35f)) { kill(i, cause, byNation, byPerson); return; }
+        // 倒れたが、仲間に運ばれて家で手当てを受ける
+        p.hp = (i16)tmax(1, p.hpMax / 12); if (p.army >= 0) { std::erase(armies[(size_t)p.army].men, i); p.army = -1; } if (X[(size_t)i].title == (u8)Title::General) X[(size_t)i].title = 0;
+        remember(i, Mem::Wounded, -35, byNation >= 0 ? (u32)nameN(byNation) : 0u); goIn(i, bed); refreshLook(i); return;
+    }
     if (byPerson >= 0 && p.act != (u8)Act::Fight && p.act != (u8)Act::Flee && P[(size_t)byPerson].alive()) {
         const bool brave = p.adult() && (p.job == (u8)Job::Soldier || p.job == (u8)Job::Guard || (p.flags & PF_MILITIA) || axisOf(i, X_AGGR) > 30); stop(p); p.tk = 0; p.target = byPerson; p.act = (u8)(brave ? Act::Fight : Act::Flee); p.phase = 0; p.timer = brave ? 200 : 1; X[(size_t)i].why = brave ? W_BRAVE : W_DANGER;
     }
@@ -213,7 +219,7 @@ f32 Sim::workOf(int i, Job j) const {        // その仕事をどれだけこ�
     if (M[(int)j] != M_WORK && M[(int)j] != M_FOOD) k *= mul(i, M[(int)j]);
     if (p.flags & PF_SICK) k *= .35f; if (p.flags & PF_OLD) k *= .75f; if (p.hunger >= 3) k *= .6f; return k * (.82f + .0011f * (f32)p.mood);
 }
-void Sim::growSkill(int i, int s, f32 k) { u8& v = X[(size_t)i].skill[s]; if (v < 100 && rng.chance(k * .24f * mul(i, M_LEARN) * (.6f + .04f * (f32)X[(size_t)i].stat[S_INT]) * (1.f - (f32)v / 112.f))) v++; }
+void Sim::growSkill(int i, int s, f32 k) { u8& v = X[(size_t)i].skill[s]; if (v < 100 && rng.chance(k * .24f * mul(i, M_LEARN) * (.6f + .04f * (f32)X[(size_t)i].stat[S_INT]) * (1.f - (f32)v / 112.f))) if (++v == 95) addTrait(i, 140); }   // 名匠
 
 void Sim::personMonth(int i) {
     Person& p = P[(size_t)i]; if (!p.alive()) return;
@@ -244,7 +250,7 @@ void Sim::ageUp(int i) {
 void Sim::feed(int i) {                       // 街の倉庫から食べる。届かない月が続くと弱っていく
     Person& p = P[(size_t)i]; if (p.race == (u8)Race::Automa || rule(RU_HUNGER, p.nation, p.race) == 2) { p.hunger = 0; return; }
     bool ate; if (p.city >= 0) { f32 k = C[(size_t)p.city].fed; if (!p.adult()) k = tmin(1.f, k * 1.4f); ate = k >= 1 || rng.chance(k); } else ate = rng.chance(.55f);   // 旅の途中は野で探す
-    if (ate) { if (p.hunger) p.hunger--; return; }
+    if (ate) { if (p.hunger == 3 && p.adult() && rng.chance(.35f)) addTrait(i, 131); if (p.hunger) p.hunger--; return; }   // 飢えを知る
     if (p.hunger < 60) p.hunger++;
     if (p.hunger == 3) remember(i, Mem::Starved, -30);
     if (p.hunger < 3) return;

@@ -69,7 +69,7 @@ int Sim::plotAim(int i, int kind, f32& wish, u8& why) {
     }
 }
 int Sim::pickPlot(int i, u8& why, int& aim, f32 low) {   // この人が一番やりたいくわだて (0 = なし)
-    int best = 0; f32 bs = low; for (int k = 1; k <= PLOTS; k++) { const PlotDef& d = plotDef(k); if (!d.on || (d.cls == 9 && topLevel < 9)) continue; f32 s = 0; u8 y = 0; const int a = plotAim(i, k, s, y); if (a < 0) continue; s += rng.f() * 16.f; if (s > bs) { bs = s; best = k; why = y; aim = a; } }
+    int best = 0; f32 bs = low; for (int k = 1; k <= PLOTS; k++) { const PlotDef& d = plotDef(k); if (!d.on || (d.cls == 9 && topLevel < 9)) continue; if (low > -1e8f && P[(size_t)i].nation >= 0 && (f32)(month() - N[(size_t)P[(size_t)i].nation].plotAt[k]) < (d.cls <= 2 ? 16.f : 9.f) * YM * lenK()) continue; f32 s = 0; u8 y = 0; const int a = plotAim(i, k, s, y); if (a < 0) continue; s += rng.f() * 16.f; if (s > bs) { bs = s; best = k; why = y; aim = a; } }
     return best;
 }
 bool Sim::beginPlot(int lead, int kind, int aim, u8 why, bool god) {
@@ -109,7 +109,7 @@ bool Sim::plotMonth(int k) {                  // 続くなら true
         q.leak = clamp(q.leak + tmax(.1f, more), 0.f, 100.f); if (rng.chance(sq(q.leak * .01f) * (.10f + (f32)ears * .05f))) { endPlot(k, 5); return false; }
     }
     if (q.prog < 100) return true;
-    const f32 hope = clamp((d.secret ? .50f : .66f) + (f32)x.stat[S_CHA] * .006f + (f32)x.skill[K_LEAD] * .002f + (mul(li, M_LUCK) - 1.f) * .2f + (favor - 1.f) * .2f, .2f, .92f), r = rng.f();
+    const f32 hope = clamp((d.cls <= 1 ? .34f : (d.secret ? .46f : .62f)) + (f32)x.stat[S_CHA] * .006f + (f32)x.skill[K_LEAD] * .002f + (mul(li, M_LUCK) - 1.f) * .2f + (favor - 1.f) * .2f, .2f, .92f), r = rng.f();
     endPlot(k, r < hope * .25f ? 3 : (r < hope ? 2 : (r < hope + (1.f - hope) * .7f ? 1 : 0))); return false;
 }
 void Sim::updatePlots() {
@@ -124,6 +124,7 @@ std::string Sim::plotText(const Plot& q) const {
 // ------------------------------------------------------------ 結末。how: 0 大失敗 1 失敗 2 成功 3 大成功 4 やめた 5 見つかった
 void Sim::endPlot(int k, int how) {
     const Plot q = plots[(size_t)k]; plots[(size_t)k].alive = false; const PlotDef& d = plotDef(q.kind); std::vector<int> men; for (u32 u : q.who) if (const int i = byUid(u); i >= 0) { X[(size_t)i].plot = -1; P[(size_t)i].flags &= (u16)~PF_PLOT; men.push_back(i); }
+    if (how != 4 && !q.god && q.nation >= 0) N[(size_t)q.nation].plotAt[q.kind] = month();
     if (how == 4 || men.empty() || q.city < 0 || !C[(size_t)q.city].alive) return;
     const int li = valid(q.lead) ? q.lead.i : men[0], ni = q.nation; const vec2 at = heart(C[(size_t)q.city]); const bool city = q.kind == PK_FLAG || q.kind == PK_ARSON || q.kind == PK_KEY; const int foe = city ? (q.kind == PK_FLAG ? -1 : C[(size_t)q.aim].nation) : (q.kind == PK_LETTER ? q.aim & 255 : (q.kind == PK_WED || q.kind == PK_RING || q.kind == PK_COPY ? q.aim : -1));
     if (how >= 2) {
@@ -166,7 +167,7 @@ void Sim::plotWin(Plot q, bool great, u32 id) {   // 成功すると起きるこ
             const int s = q.aim; if (s < 0 || !N[(size_t)s].alive) break; int k = 0; std::vector<std::pair<f32, int>> v; for (int j = 0; j < (int)N.size(); j++) if (j != ni && j != s && N[(size_t)j].alive && N[(size_t)j].rank <= Rank::Middle && !atWar(j, ni) && !ally(j, s) && (R(ni, j).pact & PA_MET)) v.push_back({-(R(j, ni).op - R(j, s).op), j}); std::sort(v.begin(), v.end());
             for (auto& e : v) { if (k >= (great ? 5 : 3)) break; ally2(ni, e.second, true); opinion(ni, e.second, 25); opinion(e.second, ni, 25); opinion(e.second, s, -20); k++; } opinion(s, ni, -15); break; }
         case PK_FLEET: {                      // 海の向こうの、一番住みやすい所へ
-            const City& c = C[(size_t)q.city]; const vec2 me{(f32)c.cx + .5f, (f32)c.oy - .5f}; for (const ivec2& s : sitesFor(c.race, 14)) if (!sameLand(me, {(f32)s.x + .5f, (f32)s.y + .5f}) && reach(me, {(f32)s.x + .5f, (f32)s.y + .5f}, true, nullptr)) { if (sendSettlers(q.city, s, clamp(c.pop / (great ? 5 : 8), 14, 60), id)) return; break; }
+            const City& c = C[(size_t)q.city]; const vec2 me{(f32)c.cx + .5f, (f32)c.oy - .5f}; for (const ivec2& s : sitesFor(c.race, 14)) if (!sameLand(me, {(f32)s.x + .5f, (f32)s.y + .5f}) && reach(me, {(f32)s.x + .5f, (f32)s.y + .5f}, true, nullptr)) { if (sendSettlers(q.city, s, clamp(c.pop / (great ? 5 : 8), 14, 60), id) >= 0) return; break; }
             C[(size_t)q.city].gold += great ? 400.f : 160.f; break; }   // 新しい土地は見つからず、めずらしい品を持ち帰った
         case PK_COPY: { const int k = q.aim; if (n.capital < 0) break; const City& c = C[(size_t)n.capital]; learn(n.capital, c.level + 1, 3, k); n.study = tmin(.98f, n.study + (great ? .4f : .15f)); if (!great) opinion(k, ni, -12); break; }
         case PK_ARSON: { const City& t = C[(size_t)q.aim]; int best = -1; f32 bs = -1; for (int b : t.bld) { const Building& u = B[(size_t)b]; if (u.type != BT_FAC || u.kind != F_STORE || !u.done || u.store < 0) continue; f32 s = 0; for (int r = 0; r < FOODS; r++) s += (f32)S[(size_t)u.store].amt[r]; if (s > bs) { bs = s; best = b; } } if (best >= 0) damageBuilding(best, (f32)B[(size_t)best].hpMax * (great ? 1.1f : .7f), true, false, ni); if (!great) opinion(t.nation, ni, -18); break; }

@@ -7,7 +7,7 @@ using art::Prop;
 
 namespace {
 //                                        1   2   3   4   5   6   7   8   9  10  11  12
-constexpr f32 STUDY[MAX_LEVEL + 1] = {0, 55, 51, 36, 31, 23, 18, 14, 13, 10, 9, 8, 0};        // この Lv から次の発見までの年数 (標準)
+constexpr f32 STUDY[MAX_LEVEL + 1] = {0, 74, 86, 66, 58, 42, 33, 27, 24, 18, 17, 15, 0};        // この Lv から次の発見までの年数 (標準)
 constexpr f32 STUDY12[4] = {6, 5, 4, 3};                                                      // 12-2 .. 12-5
 constexpr f32 IN_TOWN[MAX_LEVEL + 1] = {0, 0, 20, 8, 8, 8, 4, 4, 4, 2, 2, 2, 2};              // その Lv が街の全員に広まる年数
 constexpr f32 IN_NATION[MAX_LEVEL + 1] = {0, 0, 50, 25, 25, 25, 12, 12, 12, 7, 7, 7, 7};      // 国の全部の街に広まる年数

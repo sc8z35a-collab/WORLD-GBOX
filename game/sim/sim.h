@@ -124,7 +124,7 @@ struct City {
     u16 oreN[8] = {}, game = 0;                                          // 近くの鉱石の数 (石 銅 鉄 石炭 金 宝石 ミスリル ウラン), 狩れる動物の数
     int sites = 0, fields = 0, size = 0, peak = 0;                       // size: 0 集落 1 村 2 町 3 都市 4 大都市 5 巨大都市
     i32 siegeBy = -1, keyBy = -1, lastSettle = 0, lastRebel = 0, plan = 0, planA = 0, famine = 0, plague = 0; f32 siege = 0;   // plan: いまの方針 (文は見せるときに作る)
-    f32 quota12 = 0, quotaR = 0;                                         // 今年の建て替えと改修の残り枠 (軒)
+    f32 quota12 = 0, quotaR = 0; u16 called = 0;                                         // 今年の建て替えと改修の残り枠 (軒)
     u16 automa[8] = {};                                                  // オートマの型ごとの数
     f32 food() const { return res[0] + res[1] + res[2] + res[3]; }
 };
@@ -143,9 +143,10 @@ struct Nation {
     f32 gold = 0, tax = .2f, draft = .06f; i8 order = -1; bool patron = false;     // order: 神託で決めた方針
     int pop = 0, soldiers = 0, peak = 0; f32 power = 0, army = 0, econ = 0, share = 0, threat = 0, tired = 0, joy = 60; i32 threatBy = -1, lord = -1, prey = -1, lost = -1;   // prey: 勝てそうな国 / lost: 失った街
     f32 fx[FXS] = {}; std::vector<Why> why; std::vector<f32> hist;                 // hist: 年ごとの人口
-    u8 alt[3] = {}, altS[3] = {}; i32 stratSince = 0, lastWar = -99999, nextThink = 0, lastVote = 0; f32 freeLand = 0;   // 時刻はすべて月
+    u8 alt[3] = {}, altS[3] = {}; i32 stratSince = 0, lastWar = -99999, lastArmy = -99999, nextThink = 0, lastVote = 0; f32 freeLand = 0;   // 時刻はすべて月
+    i32 plotAt[PLOTS + 1];                                                          // くわだての種類ごとに、最後に決着した月。すぐには同じことをくり返さない
     u8 rule[RULE_LOCAL + 1];                                                        // 国だけのルール (255 = 世界と同じ)
-    Nation() { std::fill(std::begin(rule), std::end(rule), RULE_UNSET); }
+    Nation() { std::fill(std::begin(rule), std::end(rule), RULE_UNSET); std::fill(std::begin(plotAt), std::end(plotAt), -99999); }
     f32 fxOf(Fx f) const { return 1.f + fx[f]; }
     int way() const { return ways.empty() ? 0 : ways.back(); }
 };
@@ -154,7 +155,7 @@ enum ArmySt : u8 { AR_GATHER, AR_MARCH, AR_SIEGE, AR_BACK, AR_SETTLE };
 struct Army {                                                            // 軍と開拓団。先頭が道を進み、兵はその足あとをたどる
     bool alive = false; u8 state = 0, mode = 0, heavy = 0; u32 uid = 0; i32 nation = -1, city = -1, target = -1, war = -1; Ref general; std::vector<i32> men;   // mode: 0 歩き 1 トラック 2 船 / heavy: 大砲や戦車の数
     vec2 pos, step; std::vector<vec2> trail; std::vector<ivec2> route; i32 at = 0, sea0 = 0, sea1 = 0;   // route[sea0..sea1) は海の上
-    u8 pn = 0, pi = 0, tries = 0; u16 px[24] = {}, py[24] = {}; i32 wait = 0, hold = 0, born = 0, size0 = 0; f32 pace = .17f;   // wait: 集まる・足止め・包囲の長さ / hold: 岸で待った長さ
+    u8 pn = 0, pi = 0, tries = 0, rest = 0, jam = 0; u16 px[24] = {}, py[24] = {}; i32 wait = 0, hold = 0, born = 0, size0 = 0; f32 pace = .17f;   // wait: 集まる・足止め・包囲の長さ / hold: 岸で待った長さ / rest: 次に道をさがすまで / jam: 道が見つからなかった回数
 };
 
 struct CultDef { const char* name; const char* note; Fx fx, fx2; f32 v, v2; };
@@ -378,7 +379,7 @@ private:
     void armyTick(int a); void disband(int a); void capture(int c, int nation, int army); void alarm(int c, int foe = -1); bool reach(vec2 a, vec2 b, bool ships, ivec2* port);   // reach: 陸か船で行けるか
     // 物語 (plots.cpp)
     void updatePlots(); void startPlot(int n); void endPlot(int k, int how); bool plotMonth(int k); int plotAim(int lead, int kind, f32& wish, u8& why); int pickPlot(int lead, u8& why, int& aim, f32 low); bool beginPlot(int lead, int kind, int aim, u8 why, bool god); void plotWin(Plot q, bool great, u32 id);
-    int secede(int city, u32 cause); bool sendSettlers(int city, ivec2 to, int size, u32 cause); int reviveNation(int city, int fallen, int lead, u32 cause);
+    int secede(int city, u32 cause); int sendSettlers(int city, ivec2 to, int size, u32 cause, int race = -1); void pioneers(); void evacuate(int b, f32 harm); int reviveNation(int city, int fallen, int lead, u32 cause);
     // 自然 (beasts.cpp, env.cpp)
     void updateAnimals(); bool stepAnimal(int i); void animalThink(int i); void animalMonth(int i); bool hostile(const Animal& a, int nation) const;
     bool beastCan(const Animal& a, const BeastDef& d, vec2 q) const; bool beastPower(const Animal& a, int k) const { if (!(a.flags & PF_GIFT)) return false; const Gift* g = gift(a.uid); return g && (g->powers >> k & 1); }

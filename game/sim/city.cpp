@@ -85,9 +85,11 @@ void Sim::cityMake(int ci) {
         const f32 share = fixed ? (ss == 3 ? .02f : (ss == 2 ? .1f : .085f)) : HARVEST[m]; put(R_GRAIN, (feed * 12.f * share * soil * good + lite * tmax(.8f, good) * elec) * staff);
     }
     const f32 gs = fixed ? (ss == 3 ? .4f : 1.1f) : GATHER[m], fs = fixed ? (ss == 3 ? .75f : 1.f) : FISHING[m];
-    if (pw(Job::Gatherer) > 0) put(R_FRUIT, pw(Job::Gatherer) * 3.3f * gs * clamp(((f32)c.bush.size() * .5f + (f32)c.trees.size() * .03f + 4.f) / tmax(1.f, (f32)c.jobs[(int)Job::Gatherer]), .2f, 1.f));
-    if (pw(Job::Hunter) > 0) put(R_MEAT, pw(Job::Hunter) * 3.3f * clamp((f32)c.game / tmax(1.f, (f32)c.jobs[(int)Job::Hunter] * 2.f), .35f, 1.f));
-    if (pw(Job::Fisher) > 0) put(R_FISH, pw(Job::Fisher) * 3.4f * fs * tmin(4.f, .8f + .2f * mech) * (1.f + .25f * n.fx[FX_FISH]) * (c.fac[F_DOCK] ? 1.25f : 1.f) * (c.shore.empty() ? .1f : 1.f));
+    // 畑の仕事がない冬は、農家の人も海や森へ出る
+    const f32 spare = lv <= 5 && farms && (fixed ? ss == 3 : HARVEST[m] <= 0) ? pw(Job::Farmer) * .85f : 0.f, eF = c.shore.empty() ? 0.f : spare * .5f, eG = (spare - eF) * .6f, eH = spare - eF - eG;
+    if (pw(Job::Gatherer) + eG > 0) put(R_FRUIT, (pw(Job::Gatherer) + eG) * 3.3f * gs * clamp(((f32)c.bush.size() * .5f + (f32)c.trees.size() * .03f + 4.f) / tmax(1.f, (f32)c.jobs[(int)Job::Gatherer] + eG), .2f, 1.f));
+    if (pw(Job::Hunter) + eH > 0) put(R_MEAT, (pw(Job::Hunter) + eH) * 3.3f * clamp((f32)c.game / tmax(1.f, ((f32)c.jobs[(int)Job::Hunter] + eH) * 2.f), .4f, 1.f));
+    if (pw(Job::Fisher) + eF > 0) put(R_FISH, (pw(Job::Fisher) + eF) * 3.4f * fs * tmin(4.f, .8f + .2f * mech) * (1.f + .25f * n.fx[FX_FISH]) * (c.fac[F_DOCK] ? 1.25f : 1.f) * (c.shore.empty() ? .1f : 1.f));
     if (lv >= 10) { f32 own = 0; for (int b : c.bld) if (B[(size_t)b].type == BT_HOUSE && B[(size_t)b].lv() == 10) own += (f32)B[(size_t)b].folk; put(R_FRUIT, own * .3f); }   // 空中庭園ビルは食料の 3 割を自分で作る
     // 木と石と鉱石。掘りつくしても、Lv6 の深い鉱山、Lv9 の自動の鉱山、Lv11 の地底が助ける
     if (pw(Job::Lumber) > 0) put(R_WOOD, pw(Job::Lumber) * 4.2f * mech * (1.f + .5f * n.fx[FX_WOOD]) * clamp((f32)c.trees.size() / tmax(1.f, (f32)c.jobs[(int)Job::Lumber] * 4.f), lv >= 7 ? .8f : .25f, 1.f) * elec);
@@ -348,7 +350,7 @@ void Sim::cityMood(int ci) {
         if (bi >= 0) { c.mayor = ref(bi); if (n.capital != ci || !valid(n.ruler)) { if (X[(size_t)bi].title != (u8)Title::Hero) X[(size_t)bi].title = (u8)Title::Mayor; remember(bi, Mem::Hired, 40); refreshLook(bi); } }
     }
     const int lr = rule(RU_LOYAL, c.nation, c.race); if (lr == 2) return;
-    f32 t = 44.f + c.joy * .42f; if (n.capital == ci) t += 22; else if (n.capital >= 0) { const City& k = C[(size_t)n.capital]; t -= std::sqrt(dist2({(f32)k.cx, (f32)k.cy}, {(f32)c.cx, (f32)c.cy})) * .06f / (1.f + n.fx[FX_SPEED]); }
+    f32 t = 37.f + c.joy * .42f; if (n.capital == ci) t += 22; else if (n.capital >= 0) { const City& k = C[(size_t)n.capital]; t -= std::sqrt(dist2({(f32)k.cx, (f32)k.cy}, {(f32)c.cx, (f32)c.cy})) * .06f / (1.f + n.fx[FX_SPEED]); }
     t += (c.race == n.race ? 9.f : -9.f) + (c.culture == n.culture ? 6.f : -6.f) + (c.religion == n.religion ? 4.f : -5.f) - (n.tax - .2f) * 70.f - n.tired * .25f + (c.fed < .9f ? -16.f : 0.f) + tmin(12.f, n.wfx[WX_LOYAL] * 2.f); if (c.founder != c.nation && c.founder >= 0 && N[(size_t)c.founder].alive) t -= 12;
     if (valid(n.ruler)) t += ((f32)X[(size_t)n.ruler.i].stat[S_CHA] - 11.f) * .8f; for (int b : c.bld) if (B[(size_t)b].type == BT_WONDER && B[(size_t)b].done && B[(size_t)b].kind == (u8)Wonder::SunColossus) t += 14;
     c.loyalty += (clamp(t, 0.f, 100.f) - c.loyalty) * (lr == 1 ? .02f : .06f);
@@ -413,20 +415,20 @@ void Sim::citySettle(int ci) {
     if (best.x < 0) { c.lastSettle = month() - 5 * YM; return; }
     sendSettlers(ci, best, clamp(c.pop / 9, 10, 40), 0);
 }
-bool Sim::sendSettlers(int ci, ivec2 best, int size, u32 cause) {   // 夫婦と子どもがいっしょに行く
+int Sim::sendSettlers(int ci, ivec2 best, int size, u32 cause, int race) {   // 夫婦と子どもがいっしょに行く。新しい街の番号を返す (-1 = 行けない)
     City& c = C[(size_t)ci]; const vec2 me{(f32)c.cx + .5f, (f32)c.oy - .5f};
     std::vector<int> men; auto fit = [&](int i) { const Person& p = P[(size_t)i]; return p.army < 0 && p.city == ci && (!X[(size_t)i].title) && p.at != -2 && std::find(men.begin(), men.end(), i) == men.end(); };
     for (int k = 0; k < (int)c.folk.size() * 2 && (int)men.size() < size; k++) {
-        const int i = c.folk[rng.below((u32)c.folk.size())]; const Person& p = P[(size_t)i]; if (!p.adult() || !fit(i) || ageY(p) > raceDef(p.race).life * .6f || axisOf(i, X_CURI) + axisOf(i, X_AMBI) + rng.irange(-40, 60) < 0) continue;
+        const int i = c.folk[rng.below((u32)c.folk.size())]; const Person& p = P[(size_t)i]; if (!p.adult() || !fit(i) || (race >= 0 && p.race != race) || ageY(p) > raceDef(p.race).life * .6f || axisOf(i, X_CURI) + axisOf(i, X_AMBI) + rng.irange(-40, 60) < 0) continue;
         men.push_back(i); const int s = byUid(X[(size_t)i].spouse); if (s >= 0 && fit(s)) men.push_back(s); if (p.home >= 0) for (int j : c.folk) if (P[(size_t)j].home == p.home && !P[(size_t)j].adult() && (X[(size_t)j].mother == p.uid || X[(size_t)j].father == p.uid) && fit(j)) men.push_back(j);
     }
-    c.lastSettle = month(); if ((int)men.size() < 8) return false;
-    const int nc = foundCity(c.nation, c.race, {(f32)best.x, (f32)best.y}, {}); if (nc < 0) return false; City &q = C[(size_t)nc], &h = C[(size_t)ci]; q.culture = h.culture; q.religion = h.religion;
+    c.lastSettle = month(); if ((int)men.size() < 8) return -1;
+    const int nc = foundCity(c.nation, race >= 0 ? race : c.race, {(f32)best.x, (f32)best.y}, {}); if (nc < 0) return -1; City &q = C[(size_t)nc], &h = C[(size_t)ci]; q.culture = h.culture; q.religion = h.religion;
     const f32 fd = tmin((f32)men.size() * 2.5f, h.food() * .3f), fr = h.food() > 0 ? fd / h.food() : 0.f; for (int r = 0; r < FOODS; r++) { q.res[r] += h.res[r] * fr; h.res[r] *= 1.f - fr; }
     Army a; a.alive = true; a.uid = uidNext++; a.nation = h.nation; a.city = ci; a.target = nc; a.state = AR_SETTLE; a.pos = me; a.born = month(); size_t ai = 0; while (ai < armies.size() && armies[ai].alive) ai++; if (ai == armies.size()) armies.emplace_back();
     for (int i : men) { Person& p = P[(size_t)i]; const vec2 at = p.at >= 0 ? B[(size_t)p.at].door() : p.pos; dropHome(i); dropWork(i); goOut(i, at); p.army = (i32)ai; p.act = (u8)Act::March; p.phase = 0; a.men.push_back(i); X[(size_t)i].why = W_FRONTIER; }
-    armies[ai] = std::move(a); if (!planMarch(armies[ai], {(f32)best.x + .5f, (f32)best.y - 5.5f})) { disband((int)ai); razeCity(nc); return false; }
-    note(LK_SETTLE, 2, me, h.nation, -1, ci, -1, -1, 0, cause); return true;
+    armies[ai] = std::move(a); if (!planMarch(armies[ai], {(f32)best.x + .5f, (f32)best.y - 5.5f})) { disband((int)ai); razeCity(nc); return -1; }
+    note(LK_SETTLE, 2, me, h.nation, -1, ci, -1, -1, 0, cause); return nc;
 }
 
 // ------------------------------------------------------------ 年 1 回と、月のまとめ
@@ -453,7 +455,7 @@ void Sim::cityMonth(int ci) {
     for (const Order& o : c.orders) if (!o.done) runOrder(o, ci, false);
     if (c.folk.empty()) { bool coming = false; for (auto& a : armies) if (a.alive && a.state == AR_SETTLE && a.target == ci) coming = true; if (!coming && rule(RU_GHOST) != 2 && month() - c.founded > 6) { razeCity(ci); return; } c.orders.clear(); std::fill(std::begin(c.ord0), std::end(c.ord0), 0u); c.pop = 0; return; }
     if ((month() + ci) % 3 == 0 || c.founded == month()) cityScan(ci);
-    cityCensus(ci); cityPlague(ci); cityMake(ci); cityStore(ci); cityFlow(ci); cityHome(ci); cityJobs(ci); cityWorks(ci); cityFields(ci);
+    if (c.siegeBy < 0) c.called = 0; cityCensus(ci); cityPlague(ci); cityMake(ci); cityStore(ci); cityFlow(ci); cityHome(ci); cityJobs(ci); cityWorks(ci); cityFields(ci);
     cityLearn(ci); cityMood(ci); if (!C[(size_t)ci].alive) return;
     if (month() % YM == ci % YM) cityYear(ci);
     cityPlan(ci); cityTrade(ci); cityLand(ci); citySettle(ci); cityHerd(ci); cityOrders(ci);

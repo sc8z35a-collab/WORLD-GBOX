@@ -174,10 +174,16 @@ void Sim::removeBuilding(int b, bool rubble, int cause) {
     q = {}; freeB.push_back(b);
 }
 
+void Sim::evacuate(int b, f32 harm) {         // 火が出たら、中の人は外へ逃げる
+    const Building& q = B[(size_t)b]; Evac ev; ev.city = q.city; ev.pos = q.door(); ev.harm = harm; for (int i : C[(size_t)q.city].folk) if (P[(size_t)i].at == b) { P[(size_t)i].at = -2; ev.who.push_back(i); } if (!ev.who.empty()) evac_.push_back(std::move(ev));
+}
 void Sim::damageBuilding(int b, f32 d, bool fire, bool low, int byNation) {
     Building& q = B[(size_t)b]; if (!q.type) return;
     if (q.type == BT_WONDER && rule(RU_RELIC) == 1) return;
-    if (fire && !q.burning && rng.chance(q.lv() >= 9 ? .1f : .4f)) { q.burning = 1; burning_.push_back(-1 - b); w.mark(q.x + 2, q.y + 2, 2); }
+    if (fire && !q.burning && rng.chance(q.lv() >= 9 ? .1f : .4f)) {
+        q.burning = 1; burning_.push_back(-1 - b); w.mark(q.x + 2, q.y + 2, 2); evacuate(b, .02f); int n = 0; for (int k : C[(size_t)q.city].bld) n += B[(size_t)k].burning > 0;
+        if (n == 4) note(LK_FIRE, 2, q.mid(), C[(size_t)q.city].nation, -1, q.city);
+    }
     if (low && q.floors >= 8) d *= 1.5f;      // 高い建物は、下の 3 階への攻撃に弱い
     const int was = damageLevel(q); const int hp = (int)q.hp - (int)tmax(1.f, d + .5f);
     if (hp > 0) { q.hp = (u16)hp; if (damageLevel(q) != was) { w.mark(q.x + 2, q.y + 2, 2); emit(Ev::Dust, q.mid(), 1, .8f); } return; }

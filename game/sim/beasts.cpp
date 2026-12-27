@@ -216,7 +216,7 @@ void Sim::strike(int i, vec2 to) {
     if (a.tk == 0) {
         damage(t, dm * 12.f / (12.f + armorOf(t)), CA_BEAST);
         if (!P[(size_t)t].alive()) perf.slain[a.kind]++;
-        if (P[(size_t)t].alive()) { scare(t, i); if (a.kind == K(Beast::Snake) && rng.chance(.25f)) infect(t, 2); return; }
+        if (P[(size_t)t].alive() && P[(size_t)t].at < 0) { scare(t, i); if (a.kind == K(Beast::Snake) && rng.chance(.25f)) infect(t, 2); return; }
         a.hunger = 0; a.state = BS_IDLE; a.timer = (i16)rng.irange(30, 70); a.target = -1;
         if (a.kind == K(Beast::Zombie) && rng.chance(.55f)) { const i32 own = a.owner; if (beasts < beastCap) spawnAnimal(K(Beast::Zombie), to, 0, own); }   // かまれると仲間になる
     } else if (a.tk == 1) {
@@ -226,7 +226,7 @@ void Sim::strike(int i, vec2 to) {
         auto eat = [&](Animal& q) { q.hunger = 0; q.state = BS_EAT; q.timer = (i16)rng.irange(60, 130); q.target = -1; };
         if (meat) { eat(a); if (d.flags & BF_HERD) nearAnimals(at, 7, [&](int j) { if (A[(size_t)j].kind == kind) eat(A[(size_t)j]); }); } else { a.state = BS_IDLE; a.timer = 20; }
     } else {
-        const f32 k = d.flags & BF_BOSS ? 1500.f * rng.range(.8f, 1.2f) : dm * (breakRank(a.kind) >= 3 ? 1.6f : .8f); damageBuilding(t, k, fiery(a.kind), true, a.owner);
+        const f32 k = d.flags & BF_BOSS ? 1500.f * rng.range(.8f, 1.2f) : dm * (breakRank(a.kind) >= 3 ? 1.6f : .8f); damageBuilding(t, k, fiery(a.kind), true, a.owner); if (a.owner < 0 && !(d.flags & BF_BOSS) && a.hunger && rng.chance(.3f)) a.hunger--;   // ひとしきりあばれると気がすむ
         if (!B[(size_t)t].type) { a.state = BS_IDLE; a.timer = 12; a.target = -1; }
     }
 }
@@ -319,7 +319,7 @@ void Sim::monsterThink(int i) {
     const int rank = tmin(breakRank(a.kind), rule(RU_BEASTBREAK) == 2 ? 0 : (rule(RU_BEASTBREAK) == 1 ? 1 : 4)), here = cityAt((int)a.pos.x, (int)a.pos.y); const bool foe = here >= 0 && (a.owner < 0 || atWar(a.owner, C[(size_t)here].nation));
     if (foe && rule(RU_RAID) == 0) {
         if (rank) for (int k = 0; k < 5; k++) breakTile(i, w.clampAt((int)a.pos.x + rng.irange(-2, 2), (int)a.pos.y + rng.irange(-2, 2)));
-        if (rank >= 2) if (const int b = buildNear(a.pos, 7, rank >= 3 ? 99 : 2); b >= 0) { chaseStart(i, 2, b); return; }
+        if (rank >= 3 && (a.owner >= 0 || a.hunger >= 4)) if (const int b = buildNear(a.pos, 7, 99); b >= 0) { chaseStart(i, 2, b); return; }   // 家をこわすのは大きな魔物だけ。小さな魔物は畑と木の物まで
         if (a.state == BS_RAID && dist2(a.pos, {(f32)C[(size_t)here].cx, (f32)C[(size_t)here].cy}) > 36) { a.timer = 24; a.goal = vec2{(f32)C[(size_t)here].cx, (f32)C[(size_t)here].cy} + vec2{rng.range(-5, 5), rng.range(-5, 5)}; return; }
     }
     if (a.state == BS_RAID && a.run >= 40 && a.owner < 0) { a.hunger = 0; a.state = BS_IDLE; }   // ひとしきりあばれると帰る

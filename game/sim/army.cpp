@@ -66,14 +66,14 @@ void Sim::ride(Army& a, int mode) {
     if (n) a.pace = mode ? .19f * vehDef(mode == 2 ? (int)shipOf(lv, a.state == AR_SETTLE) : (int)Vehicle::Truck).speed * .85f : .165f * raceDef(P[(size_t)a.men[0]].race).speed * (1.f + N[(size_t)a.nation].fx[FX_SPEED] * .12f);
 }
 int Sim::moveArmy(Army& a) {                  // 0 進んでいる 1 着いた -1 道がない
-    if (a.at >= (i32)a.route.size()) return 1; const bool sea = a.at >= a.sea0 && a.at < a.sea1;
+    if (a.at >= (i32)a.route.size()) return 1; if (a.rest) { a.rest--; return 0; } const bool sea = a.at >= a.sea0 && a.at < a.sea1;
     if (sea != (a.mode == 2)) {               // 岸で乗り換える。船に乗る前は、みんながそろうのを少し待つ
         if (sea) { if (++a.hold < 160) { int far = 0; for (int i : a.men) far += dist2(P[(size_t)i].pos, a.pos) > 64; if (far * 5 > (int)a.men.size()) return 0; } }
         a.hold = 0; a.pos = mid(a.route[(size_t)a.at]); a.at++; a.pn = a.pi = 0; ride(a, sea ? 2 : 0); emit(Ev::Splash, a.pos, 0, 1.5f); return 0;
     }
     if (a.pi >= a.pn) {
-        const vec2 to = mid(a.route[(size_t)a.at]); if (dist2(a.pos, to) < 2.f) { a.at++; a.tries = 0; return 0; } if (++a.tries > 12) return -1; if (a.tries > 6 && a.at + 1 < (i32)a.route.size() && a.at + 1 != a.sea0 && a.at + 1 != a.sea1) { a.at++; return 0; }
-        if (a.mode != 2 && paths->clear(a.pos, to)) { a.px[0] = (u16)to.x; a.py[0] = (u16)to.y; a.pn = 1; } else a.pn = (u8)paths->local(a.pos, to, a.mode == 2, a.px, a.py, 24); a.pi = 0; if (!a.pn) return 0;
+        const vec2 to = mid(a.route[(size_t)a.at]); if (dist2(a.pos, to) < 2.f) { a.at++; a.tries = 0; if (a.jam) a.jam--; return 0; } if (++a.tries > 12) return -1; if (a.tries > 6 && a.at + 1 < (i32)a.route.size() && a.at + 1 != a.sea0 && a.at + 1 != a.sea1) { a.at++; return 0; }
+        if (a.mode != 2 && paths->clear(a.pos, to)) { a.px[0] = (u16)to.x; a.py[0] = (u16)to.y; a.pn = 1; } else a.pn = (u8)paths->local(a.pos, to, a.mode == 2, a.px, a.py, 24); a.pi = 0; if (!a.pn) { a.rest = 6; if (a.jam < 250) a.jam++; return 0; }
     }
     f32 s = a.pace; if (a.mode != 2) { const int t = w.clampAt((int)a.pos.x, (int)a.pos.y); if (w.flags[(size_t)t] & TF_ROAD) s *= 1.35f; else if (w.water(t)) s *= .55f; else if (w.hill(t)) s *= .72f; }
     for (int g = 0; g < 4 && a.pi < a.pn; g++) { const vec2 d = mid({a.px[a.pi], a.py[a.pi]}) - a.pos; const f32 l = length(d); if (l > .01f) a.step = d / l; if (l <= s) { a.pos += d; s -= l; a.pi++; continue; } a.pos += a.step * s; break; }
@@ -116,24 +116,24 @@ void Sim::raiseArmy(int ni, int wi, int defend) {
     const int lv = c.level; int hv = lv < 3 ? 0 : (int)men.size() / (lv <= 5 ? 20 : (lv <= 7 ? 14 : (lv == 8 ? 9 : 6))); const Res m = lv >= 9 ? R_PARTS : (lv >= 5 ? R_IRON : R_WOOD); const f32 need = lv >= 9 ? 3.f : (lv >= 7 ? 5.f : 3.f); hv = tmin(hv, (int)(c.res[m] * .5f / need)); hv = clamp(hv, 0, 60); c.res[m] -= (f32)hv * need; a.heavy = (u8)hv; const f32 food = tmin(c.food() * .1f, (f32)men.size() * 3.f), fk = c.food() > 1 ? food / c.food() : 0.f; for (int r = 0; r < FOODS; r++) c.res[r] *= 1.f - fk;
     const u32 en = C[(size_t)to].nation >= 0 ? (u32)nameN(defend >= 0 && c.siegeBy >= 0 ? c.siegeBy : (C[(size_t)to].nation != ni ? C[(size_t)to].nation : foe[0])) : 0;
     for (int i : men) { Person& p = P[(size_t)i]; if (p.at >= 0) goOut(i, B[(size_t)p.at].door()); p.army = (i32)ai; p.target = -1; p.goal = -1; p.carry = 0; stop(p); p.act = (u8)Act::March; remember(i, Mem::Battle, -4, en); refreshLook(i); a.men.push_back(i); }
-    a.size0 = (i32)a.men.size(); armies[ai] = std::move(a); Army& z = armies[ai]; std::vector<vec2> keep; for (int i : z.men) keep.push_back(P[(size_t)i].pos); ride(z, 0); for (size_t k = 0; k < z.men.size(); k++) P[(size_t)z.men[k]].pos = P[(size_t)z.men[k]].prev = keep[k];   // それぞれの家から歩いて集まる
+    a.size0 = (i32)a.men.size(); n.lastArmy = month(); armies[ai] = std::move(a); Army& z = armies[ai]; std::vector<vec2> keep; for (int i : z.men) keep.push_back(P[(size_t)i].pos); ride(z, 0); for (size_t k = 0; k < z.men.size(); k++) P[(size_t)z.men[k]].pos = P[(size_t)z.men[k]].prev = keep[k];   // それぞれの家から歩いて集まる
 }
 void Sim::disband(int ai) {
     Army& a = armies[(size_t)ai]; if (!a.alive) return; a.alive = false; std::vector<i32> men; men.swap(a.men); vec2 shore = a.pos; if (a.mode == 2) { const ivec2 s = shoreNear(a.pos, 90, true); if (s.x >= 0) shore = mid(s); }
     for (int i : men) { Person& p = P[(size_t)i]; p.army = -1; p.veh = 0; p.flags &= (u16)~(PF_ABOARD | PF_MILITIA); if (a.mode == 2) p.pos = p.prev = shore; if (X[(size_t)i].title == (u8)Title::General && !rng.chance(.5f)) X[(size_t)i].title = 0; if (p.at >= 0) continue; p.last = 0; refreshLook(i); p.target = -1; goHome(i); }
 }
 void Sim::alarm(int ci, int foe) {                     // 敵が近い: 兵と見張りが門へ出る。ルールによっては平民も守る
-    City& c = C[(size_t)ci]; const bool civ = rule(RU_FIGHTER, c.nation, c.race) >= 1; int mil = 0; const int cap = c.adults / 7; const vec2 g = gate(c);
+    City& c = C[(size_t)ci]; const bool civ = rule(RU_FIGHTER, c.nation, c.race) >= 1; int mil = 0; const int cap = tmax(0, c.adults / 6 - (int)c.called); const vec2 g = gate(c);   // 1 回の包囲で平民が出るのは、大人の 6 人に 1 人まで
     for (size_t k = 0; k < c.folk.size(); k++) {
         const int i = c.folk[k]; Person& p = P[(size_t)i]; if (p.at < 0 || p.army >= 0 || !p.adult() || p.hp * 3 < p.hpMax) continue; const bool arm = p.job == (u8)Job::Soldier || p.job == (u8)Job::Guard;
-        if (!arm) { if (!civ || mil >= cap || (p.flags & (PF_OLD | PF_SICK)) || X[(size_t)i].title || axisOf(i, X_AGGR) + axisOf(i, X_LOYA) + (int)(hash32(p.uid) % 80) < 60) continue; mil++; p.flags |= PF_MILITIA; }
+        if (!arm) { if (!civ || mil >= cap || (p.flags & (PF_OLD | PF_SICK)) || X[(size_t)i].title || axisOf(i, X_AGGR) + axisOf(i, X_LOYA) + (int)(hash32(p.uid) % 80) < 60) continue; mil++; c.called++; p.flags |= PF_MILITIA; }
         const vec2 from = B[(size_t)p.at].door(); const bool near = dist2(from, g) < 30 * 30; goOut(i, near ? from : g + vec2{rng.range(-5, 5), rng.range(-3, 0)}); if (!passable(i, (int)p.pos.x, (int)p.pos.y)) p.pos = p.prev = g; p.act = (u8)Act::Fight; p.target = foe; p.tk = 0; p.timer = foe >= 0 ? 160 : 2; p.phase = 1; X[(size_t)i].why = W_BRAVE; refreshLook(i);
     }
 }
 
 // ------------------------------------------------------------ 攻める
 bool Sim::nextTarget(int ai) {
-    Army& a = armies[(size_t)ai]; if (a.war < 0 || !wars[(size_t)a.war].alive || (i32)a.men.size() * 5 < a.size0 * 2 || N[(size_t)a.nation].tired > 55) return false; const War& v = wars[(size_t)a.war]; const bool sa = std::find(v.a.begin(), v.a.end(), a.nation) != v.a.end(); std::vector<std::pair<f32, int>> cand; f32 mine = 0; for (int i : a.men) mine += attackOf(i);
+    Army& a = armies[(size_t)ai]; if (a.war < 0 || !wars[(size_t)a.war].alive || (i32)a.men.size() * 10 < a.size0 * 7 || N[(size_t)a.nation].tired > 55) return false; const War& v = wars[(size_t)a.war]; const bool sa = std::find(v.a.begin(), v.a.end(), a.nation) != v.a.end(); std::vector<std::pair<f32, int>> cand; f32 mine = 0; for (int i : a.men) mine += attackOf(i);
     for (int f : sa ? v.b : v.a) for (int c : N[(size_t)f].cities) { const City& q = C[(size_t)c]; const f32 d = std::sqrt(dist2(a.pos, gate(q))); if (d < 150 + N[(size_t)a.nation].level * 12 && (f32)(q.soldiers + q.adults / 14) * 11.f * (1.f + (f32)(q.level - 1) * .24f) < mine * 1.5f) cand.push_back({d - (c == v.goal ? 90.f : 0.f), c}); }
     std::sort(cand.begin(), cand.end()); for (size_t k = 0; k < cand.size() && k < 3; k++) { a.target = cand[k].second; if (planMarch(a, gate(C[(size_t)a.target]))) { a.state = AR_MARCH; return true; } } a.target = -1; return false;
 }
@@ -177,7 +177,8 @@ void Sim::armyTick(int ai) {
             if (a.target < 0 || !C[(size_t)a.target].alive || (C[(size_t)a.target].nation != a.nation && !atWar(C[(size_t)a.target].nation, a.nation))) { if (phase == 0 && !nextTarget(ai)) { a.state = AR_BACK; a.route.clear(); a.at = 0; } break; }
             if (phase == 0) { int busy = 0; for (int i : a.men) busy += P[(size_t)i].act == (u8)Act::Fight; a.wait = busy * 3 > n ? 1 : 0; const City& c = C[(size_t)a.target]; if (c.nation != a.nation && dist2(a.pos, gate(c)) < 20 * 20 && ((tick >> 4) & 3) == 0) alarm(a.target, a.men[0]); }
             if (a.wait && a.mode != 2 && !(a.at >= a.sea0 && a.at < a.sea1)) break;
-            const int r = moveArmy(a); if (r < 0) { if (a.mode == 2 || !planMarch(a, gate(C[(size_t)a.target]))) { a.state = AR_BACK; a.route.clear(); a.at = 0; } break; }
+            int r = moveArmy(a); if (r < 0 && a.mode == 0 && dist2(a.pos, gate(C[(size_t)a.target])) < 30 * 30) r = 1;   // 門の前がふさがっていたら、そこから囲む
+            if (r < 0) { if (a.mode == 2 || a.jam > 30 || !planMarch(a, gate(C[(size_t)a.target]))) { a.state = AR_BACK; a.route.clear(); a.at = 0; } break; }
             const City& c = C[(size_t)a.target]; if (r == 1 || (a.mode == 0 && dist2(a.pos, {(f32)c.cx, (f32)c.cy}) < 8 * 8)) { a.state = c.nation == a.nation ? AR_BACK : AR_SIEGE; a.route.clear(); a.at = 0; a.wait = 0; if (a.state == AR_SIEGE && a.size0 >= 20) note(LK_BATTLE, 2, a.pos, a.nation, c.nation, a.target, valid(a.general) ? a.general.i : -1, -1, 0, wars[(size_t)a.war].log); }
             break; }
         case AR_SIEGE: {
@@ -198,7 +199,7 @@ void Sim::armyTick(int ai) {
             if (first) note(LK_CITY, 2, gate(C[(size_t)t]), C[(size_t)t].nation, -1, t); return; }
         default: break;
     }
-    Army& q = armies[(size_t)ai]; if (phase == 7 && q.alive && q.state != AR_BACK && q.state != AR_SETTLE && (i32)q.men.size() * 10 < q.size0 * 3) { q.state = AR_BACK; q.route.clear(); q.at = 0; if (q.target >= 0 && C[(size_t)q.target].siegeBy == q.nation) { C[(size_t)q.target].siegeBy = -1; C[(size_t)q.target].siege *= .5f; } }   // 7 割を失ったら引きあげる
+    Army& q = armies[(size_t)ai]; if (phase == 7 && q.alive && q.state != AR_BACK && q.state != AR_SETTLE && (i32)q.men.size() * 10 < q.size0 * 6) { q.state = AR_BACK; q.route.clear(); q.at = 0; if (q.target >= 0 && C[(size_t)q.target].siegeBy == q.nation) { C[(size_t)q.target].siegeBy = -1; C[(size_t)q.target].siege *= .5f; } }   // 4 割を失ったら引きあげる
 }
 
 }  // namespace gb::sim

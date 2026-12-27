@@ -51,18 +51,18 @@ template <class A> void io(A& a, City& c) {
     a(c.alive, c.uid, c.name, c.race, c.nation, c.founder, c.culture, c.religion, c.cx, c.cy, c.ox, c.oy, c.founded, c.hall, c.mayor, c.level, c.step, c.know, c.hear, c.learn, c.res, c.made, c.used, c.gold);
     a(c.flow, c.flowIn, c.flowOut, c.flowOk, c.eat, c.fed, c.svc, c.bld, c.folk, c.land, c.pop, c.adults, c.kids, c.soldiers, c.beds, c.jobless, c.homeless, c.sick, c.outN, c.jobs, c.want, c.fac, c.pow);
     a(c.joy, c.loyalty, c.wealth, c.foodMonths, c.lore, c.crowd, c.trees, c.ores, c.bush, c.shore, c.soil, c.orders, c.ord0, c.oreN, c.game, c.sites, c.fields, c.size, c.peak);
-    a(c.siegeBy, c.keyBy, c.lastSettle, c.lastRebel, c.plan, c.planA, c.famine, c.plague, c.siege, c.quota12, c.quotaR, c.automa);
+    a(c.siegeBy, c.keyBy, c.lastSettle, c.lastRebel, c.plan, c.planA, c.famine, c.plague, c.siege, c.quota12, c.quotaR, c.called, c.automa);
 }
 template <class A> void io(A& a, Rel& r) { a(r.op, r.grudge, r.pact, r.truce, r.since); }
 template <class A> void io(A& a, Why& y) { a(y.kind, y.v, y.a); }
 template <class A> void io(A& a, Nation& n) {
     a(n.alive, n.uid, n.name, n.base, n.race, n.banner, n.col0, n.col1, n.capital, n.culture, n.religion, n.founded, n.rulerSince, n.ruler, n.heir, n.dynasty, n.rulers, n.cities, n.gov, n.strat, n.rank);
     a(n.level, n.step, n.curTech, n.techs, n.study, n.pace, n.road, n.tier, n.ways, n.wfx, n.gold, n.tax, n.draft, n.order, n.patron, n.pop, n.soldiers, n.peak, n.power, n.army, n.econ, n.share, n.threat, n.tired, n.joy);
-    a(n.threatBy, n.lord, n.prey, n.lost, n.fx, n.why, n.hist, n.alt, n.altS, n.stratSince, n.lastWar, n.nextThink, n.lastVote, n.freeLand, n.rule);
+    a(n.threatBy, n.lord, n.prey, n.lost, n.fx, n.why, n.hist, n.alt, n.altS, n.stratSince, n.lastWar, n.lastArmy, n.plotAt, n.nextThink, n.lastVote, n.freeLand, n.rule);
 }
 template <class A> void io(A& a, War& v) { a(v.alive, v.a, v.b, v.start, v.goal, v.cause, v.log, v.score, v.deadA, v.deadB, v.name); }
 template <class A> void io(A& a, Army& r) {
-    a(r.alive, r.state, r.mode, r.heavy, r.uid, r.nation, r.city, r.target, r.war, r.general, r.men, r.pos, r.step, r.trail, r.route, r.at, r.sea0, r.sea1, r.pn, r.pi, r.tries, r.px, r.py, r.wait, r.hold, r.born, r.size0, r.pace);
+    a(r.alive, r.state, r.mode, r.heavy, r.uid, r.nation, r.city, r.target, r.war, r.general, r.men, r.pos, r.step, r.trail, r.route, r.at, r.sea0, r.sea1, r.pn, r.pi, r.tries, r.rest, r.jam, r.px, r.py, r.wait, r.hold, r.born, r.size0, r.pace);
 }
 template <class A> void io(A& a, Culture& c) { a(c.alive, c.name, c.race, c.kind, c.col, c.born, c.count); }
 template <class A> void io(A& a, Religion& r) { a(r.alive, r.name, r.kind, r.col, r.born, r.holy, r.from, r.count); }

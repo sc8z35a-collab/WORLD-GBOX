@@ -46,8 +46,8 @@ std::string Sim::goalText(const Nation& n) const {
 
 // ------------------------------------------------------------ 国の誕生と終わり
 int Sim::newNation(int race, int culture, int religion) {
-    int n = -1; for (size_t k = 0; k < N.size(); k++) if (!N[k].alive && N[k].cities.empty() && month() - N[k].founded > YM * 10) { n = (int)k; break; }   // 滅んで 10 年たった国の番号を使い回す
-    if (n < 0) { if ((int)N.size() >= MAXN) return -1; n = (int)N.size(); N.emplace_back(); } else for (City& c : C) if (c.founder == n) c.founder = -1;
+    int n = -1; if ((int)N.size() < MAXN) { n = (int)N.size(); N.emplace_back(); }
+    else { i32 old = month() - YM * 10; for (size_t k = 0; k < N.size(); k++) if (!N[k].alive && N[k].cities.empty() && N[k].founded < old) { old = N[k].founded; n = (int)k; } if (n < 0) return -1; for (City& c : C) if (c.founder == n) c.founder = -1; }   // 番号がいっぱいになったら、一番昔に滅んだ国の番号を使う
     Nation q; q.alive = true; q.uid = uidNext++; q.race = (u8)race; q.culture = culture; q.religion = religion; q.founded = q.stratSince = q.lastVote = month(); q.base = nationBase(race, q.uid * 977u ^ rng.next()); q.name = q.base + GOV_DEF[0].suffix; q.banner = (u8)rng.below(12); q.nextThink = month() + rng.irange(1, 6); q.curTech = 255;
     const int st = (int)rng.below(8); for (int k = 0; k < 80 && !q.col0; k++) { const u32 c = nationColor(k < 28 ? (st + k * 3) % 28 : k); bool used = false; for (const Nation& o : N) if (o.alive && o.col0 == c) { used = true; break; } if (!used) q.col0 = c; } if (!q.col0) q.col0 = nationColor((int)rng.below(200));
     const Color c(q.col0); const f32 lum = c.r * .3f + c.g * .6f + c.b * .1f; constexpr u32 SUB[6] = {0xf4f0e4, 0x2a2e3a, 0xf0c848, 0xd8e4f0, 0x7a1f28, 0x1f3a6a}; q.col1 = lum > .55f ? SUB[rng.below(3) == 0 ? 4 : 1] : SUB[rng.below(4) == 1 ? 3 : (rng.chance(.5f) ? 0 : 2)];
@@ -88,7 +88,8 @@ void Sim::endNation(int n, int why) {         // why: 0 自然に消えた, そ�
     for (Person& p : P) if (p.alive() && p.nation == n && p.city < 0) p.nation = -1;
     if (valid(q.ruler)) X[(size_t)q.ruler.i].title = 0; if (valid(q.heir)) X[(size_t)q.heir.i].title = 0;
     for (size_t k = 0; k < wars.size(); k++) if (wars[k].alive) { std::erase(wars[k].a, n); std::erase(wars[k].b, n); if (wars[k].a.empty() || wars[k].b.empty()) endWar((int)k, wars[k].a.empty() ? 1 : 0, 2); }
-    for (int k = 0; k < (int)N.size(); k++) { R(n, k) = {}; R(k, n) = {}; if (N[(size_t)k].lord == n) N[(size_t)k].lord = -1; } for (Plot& p : plots) if (p.alive && p.nation == n) p.alive = false; zoneDirty = true;
+    for (int k = 0; k < (int)N.size(); k++) { R(n, k) = {}; R(k, n) = {}; if (N[(size_t)k].lord == n) N[(size_t)k].lord = -1; } for (size_t k = 0; k < plots.size(); k++) if (plots[k].alive && plots[k].nation == n) endPlot((int)k, 4); zoneDirty = true;
+    for (const City& c : C) if (c.alive && c.founder == n) for (int i : c.folk) if (P[(size_t)i].adult() && rng.chance(q.dynasty && X[(size_t)i].fam == q.dynasty ? .8f : .2f)) addTrait(i, 135);   // 故国をなくした
 }
 
 void Sim::refreshNation(int ni) {             // 技術・文化・信仰・世界遺産・道の効果をまとめる
@@ -304,7 +305,7 @@ void Sim::nationMonth(int ni) {
     n.tired = tmax(0.f, n.tired - .75f); n.gold *= .997f; if (n.lord >= 0) { if (!N[(size_t)n.lord].alive) n.lord = -1; else { const f32 t = n.gold * .02f; n.gold -= t; N[(size_t)n.lord].gold += t; } }
     for (int c : n.cities) if (n.gold > 40 && C[(size_t)c].gold < 20) { const f32 g = tmin(n.gold * .1f, 10.f + (f32)C[(size_t)c].pop * .2f); n.gold -= g; C[(size_t)c].gold += g; }   // 国庫から貧しい街へ
     research(ni); faithMonth(ni); if (month() % YM == ni % YM) nationYear(ni); if (!n.alive) return;
-    if (rule(RU_WAR) != 2) for (size_t k = 0; k < wars.size(); k++) { const War& v = wars[k]; if (!v.alive || (!in(v.a, ni) && !in(v.b, ni))) continue; int cnt = 0, def = -1; for (auto& a : armies) if (a.alive && a.nation == ni && a.war == (int)k) cnt++; for (int c : n.cities) if (C[(size_t)c].siegeBy >= 0) def = c; if (cnt < 1 + (int)n.cities.size() / 3) raiseArmy(ni, (int)k, def); }
+    if (rule(RU_WAR) != 2) for (size_t k = 0; k < wars.size(); k++) { const War& v = wars[k]; if (!v.alive || (!in(v.a, ni) && !in(v.b, ni))) continue; int cnt = 0, def = -1; for (auto& a : armies) if (a.alive && a.nation == ni && a.war == (int)k) cnt++; for (int c : n.cities) if (C[(size_t)c].siegeBy >= 0) def = c; if (cnt < 1 + (int)n.cities.size() / 3 && month() - n.lastArmy >= (def >= 0 ? 2 : 6)) raiseArmy(ni, (int)k, def); }
     if (month() >= n.nextThink) { n.nextThink = month() + rng.irange(4, 7); think(ni); }
 }
 void Sim::nationYear(int ni) {
@@ -326,7 +327,20 @@ void Sim::yearly() {
     for (f32& d : divine) d *= .96f; if (P.empty()) return; log.tidy(month());
     if (rule(RU_FAITH) == 0 && year() >= 6) { int al = 0; for (auto& r : religions) al += r.alive; if (al < 2 + s.nations / 2 && rng.chance(al ? .05f : .20f)) for (int g = 0; g < 60; g++) { const int c = (int)rng.below((u32)C.size()); if (!C[(size_t)c].alive || C[(size_t)c].pop < 25 || (C[(size_t)c].religion >= 0 && g < 40)) continue; newReligion(-1, c); break; } }
     if (const int hr = rule(RU_HERO); hr != 2 && rng.chance(hr == 1 ? .12f : .03f)) for (int g = 0; g < 60; g++) { const int i = (int)rng.below((u32)P.size()); if (P[(size_t)i].alive() && P[(size_t)i].adult() && P[(size_t)i].city >= 0 && X[(size_t)i].stat[S_STR] + X[(size_t)i].stat[S_CHA] + X[(size_t)i].stat[S_INT] > 40 && X[(size_t)i].title != (u8)Title::Hero) { crownHero(i); break; } }
-    futures();
+    pioneers(); futures();
+}
+void Sim::pioneers() {                        // 人のいない土地へ旅立ち、自分たちの国を開く
+    const int have = nationsAlive(), room = nationRoom(); if (rule(RU_FOUND) != 0 || have >= room || pop > popCap * 8 / 10 || !rng.chance(.17f * (1.f - (f32)have / (f32)room) / lenK())) return;
+    int ci = -1; f32 bs = 0; for (size_t k = 0; k < C.size(); k++) { const City& c = C[k]; if (!c.alive || c.pop < 64 || c.siegeBy >= 0 || rule(RU_NEWCITY, c.nation, c.race) != 0 || month() - c.lastSettle < 4 * YM) continue; const f32 s = 10.f + c.crowd * 14.f + (70.f - c.loyalty) * .4f + rng.f() * 30.f; if (s > bs) { bs = s; ci = (int)k; } } if (ci < 0) return;
+    int cnt[art::RACES] = {}, race = C[(size_t)ci].race; for (int i : C[(size_t)ci].folk) if (P[(size_t)i].adult()) cnt[P[(size_t)i].race]++; for (int r = 0; r < RACE_N; r++) if (r != C[(size_t)ci].race && cnt[r] >= 18 && rng.chance(.6f)) race = r;   // 街で数の少ない種族が、自分たちの国を求めることもある
+    const vec2 me{(f32)C[(size_t)ci].cx + .5f, (f32)C[(size_t)ci].oy - .5f}; const bool ships = C[(size_t)ci].fac[F_DOCK] && C[(size_t)ci].level >= 2;
+    for (const ivec2& s : sitesFor(race, 8)) {
+        const vec2 to{(f32)s.x + .5f, (f32)s.y + .5f}; if (!sameLand(me, to) && !(ships && reach(me, to, true, nullptr))) continue;
+        const int nc = sendSettlers(ci, s, clamp(C[(size_t)ci].pop / 7, 12, 40), 0, race); if (nc < 0) return; const City& c = C[(size_t)ci]; const int old = c.nation, nn = newNation(race, c.culture, c.religion); if (nn < 0) return;
+        { Nation& m = N[(size_t)nn]; const Nation& o = N[(size_t)old]; m.level = o.level; m.step = o.step; m.techs = o.techs; m.curTech = o.curTech; m.study = o.study * .6f; m.road = o.road; m.tier = o.tier; m.ways = o.ways; }
+        setCityNation(nc, nn); C[(size_t)nc].founder = nn; int lead = -1; for (Army& a : armies) if (a.alive && a.state == AR_SETTLE && a.target == nc) { a.nation = nn; if (!a.men.empty()) lead = a.men[0]; }
+        refreshNation(nn); for (int g = 0; g < 2; g++) { Rel& r = g ? R(old, nn) : R(nn, old); r.pact |= PA_MET; r.since = month(); r.op = 6; } note(LK_NATION, 3, to, nn, -1, nc, lead); return;
+    }
 }
 
 }  // namespace gb::sim

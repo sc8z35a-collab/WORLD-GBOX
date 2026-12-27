@@ -69,7 +69,7 @@ void Sim::fight(int i) {
     else { ok = p.target >= 0 && p.target < (int)B.size() && B[(size_t)p.target].type && B[(size_t)p.target].hp > 0; if (ok) { tp = B[(size_t)p.target].mid(); rad = (f32)B[(size_t)p.target].size * .6f; } }
     const f32 r = rangeOf(i) + rad, d2 = ok ? dist2(tp, p.pos) : 1e9f;
     if (!ok || d2 > 900 || --p.timer <= 0) {   // 次の相手を探す。いなければ隊列か家へ
-        int t = threatNear(i, 13); if (t == -1) { p.phase = 1; p.timer = 3; p.veh = p.army >= 0 ? p.veh : 0; if (p.army >= 0) p.act = (u8)Act::March; else goHome(i); return; }
+        int t = threatNear(i, 13); if (t == -1) { if (u8& f = X[(size_t)i].fights; f < 250 && ++f == 10) addTrait(i, 129); p.phase = 1; p.timer = 3; p.veh = p.army >= 0 ? p.veh : 0; if (p.army >= 0) p.act = (u8)Act::March; else goHome(i); return; }
         p.tk = t >= 0 ? 0 : 1; p.target = t >= 0 ? t : -2 - t; p.timer = 120; return;
     }
     const bool fly = p.veh && p.veh - 1 >= (int)Vehicle::Airship, boat = p.veh && p.veh - 1 <= (int)Vehicle::Submarine;

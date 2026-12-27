@@ -112,7 +112,7 @@ std::string History::text(const LogRec& r) const {
     static const char* const TOWN[] = {"星の街", "地底の街", "海の街", "空の街"};
     auto lv = [&](int l) { return fmt("Lv%d", l) + "「" + LEVEL_NAME[clamp(l, 1, MAX_LEVEL)] + "」"; };
     switch (r.kind) {
-        case LK_NATION: return na + "が" + (r.city ? c + "に" : "") + "国を開いた";
+        case LK_NATION: return (r.pa ? a + "のひきいる人々が旅立ち、" + c + "に" + na + "を開いた" : na + "が" + (r.city ? c + "に" : "") + "国を開いた");
         case LK_NATION_END: return nb.empty() ? na + "は歴史から姿を消した" : na + "は" + nb + "に敗れ、滅んだ";
         case LK_CITY: return (r.na ? na + "の人々が" : "") + c + pick("を開いた", "に家を建て、暮らしはじめた", "という集落を作った");
         case LK_CITY_END: return c + "から人がいなくなり、廃村になった";
@@ -125,7 +125,7 @@ std::string History::text(const LogRec& r) const {
         case LK_PEACE: return v == 1 ? na + "が" + nb + "との戦いに勝った" : (v == 2 ? nb + "が" + na + "との戦いに勝った" : na + "と" + nb + "が仲直りした");
         case LK_CAPTURE: return na + "が" + (nb.empty() ? "" : nb + "の") + c + "を手に入れた";
         case LK_BATTLE: return c + "で" + na + "と" + nb + "がぶつかった";
-        case LK_INDEP: return c + "が" + nb + "から独立し、" + na + "になった";
+        case LK_INDEP: return v == 1 ? c + "の人々が" + nb + "から立ち上がり、滅んだ" + na + "をよみがえらせた" : c + "が" + nb + "から独立し、" + na + "になった";
         case LK_PROTEST: return na + "の" + c + "で、暮らしへの不満を訴える人が集まった";
         case LK_ALLY: return na + "と" + nb + "が手を結んだ";
         case LK_ALLY_END: return na + "と" + nb + "の同盟が終わった";

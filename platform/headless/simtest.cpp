@@ -30,7 +30,13 @@ int main(int argc, char** argv) {
     const i64 years = (i64)num("years", 20), every = (i64)num("every", 10); f64 t1 = nowSec(), worst = 0; size_t seen = 0, gseen = 0; const int verb = (int)num("log", 0);
     std::printf(" year   pop  out beast city nat house  birth death lv12  food  joy fed  war army plot  ms/tick (env ppl mon ani cit nat pth)  max ms\n");
     for (i64 y = 0; y < years; y++) {
-        for (int k = 0; k < YEAR; k++) { const f64 a = nowSec(); s.step(); worst = tmax(worst, nowSec() - a); s.fx.clear(); }
+        for (int k = 0; k < YEAR; k++) {
+            const f64 a = nowSec(); s.step(); worst = tmax(worst, nowSec() - a); s.fx.clear();
+            if (num("town", 0) != 0 && y + 2 >= years && s.tick % MONTH == 0) {   // 一番大きい街の、月ごとの食べ物と仕事
+                int b = -1; for (size_t c = 0; c < s.C.size(); c++) if (s.C[c].alive && (b < 0 || s.C[c].pop > s.C[(size_t)b].pop)) b = (int)c; if (b < 0) continue; const City& c = s.C[(size_t)b]; f32 cap = 0; for (int q : c.bld) if (s.B[(size_t)q].kind == F_STORE && s.B[(size_t)q].store >= 0) cap += (f32)s.S[(size_t)s.B[(size_t)q].store].cap;
+                std::printf("  %2d月 %s Lv%d 人%d(大人%d 手すき%d) 倉庫%.0f | 穀%.0f 実%.0f 肉%.0f 魚%.0f = %.1fか月 | 作った 穀%.0f 実%.0f 肉%.0f 魚%.0f 食べた割合%.2f 量%.1f | 畑%d軒 農%d/%d 採%d/%d 猟%d/%d 漁%d/%d 建%d 木%d 石%d 兵%d 作り%d 学%d 土%zu 獲物%d 茂み%zu 岸%zu\n", s.moy() + 1, c.name.c_str(), c.level, c.pop, c.adults, c.jobless, cap, c.res[0], c.res[1], c.res[2], c.res[3], c.foodMonths, c.made[0], c.made[1], c.made[2], c.made[3], c.fed, c.eat, c.fac[F_FARM], c.jobs[(int)Job::Farmer], c.want[(int)Job::Farmer], c.jobs[(int)Job::Gatherer], c.want[(int)Job::Gatherer], c.jobs[(int)Job::Hunter], c.want[(int)Job::Hunter], c.jobs[(int)Job::Fisher], c.want[(int)Job::Fisher], c.jobs[(int)Job::Builder], c.jobs[(int)Job::Lumber], c.jobs[(int)Job::Miner], c.jobs[(int)Job::Soldier], c.jobs[(int)Job::Crafter], c.jobs[(int)Job::Scholar], c.soil.size(), c.game, c.bush.size(), c.shore.size());
+            }
+        }
         if (verb) for (; seen < s.log.rec.size(); seen++) if (s.log.rec[seen].big >= verb) std::printf("    %d年%d月 [%d] %s\n", s.log.rec[seen].month / 12, s.log.rec[seen].month % 12 + 1, s.log.rec[seen].big, s.log.text(s.log.rec[seen]).c_str());
         if ((y + 1) % every) continue;
         int cities = 0, nat = 0, wars = 0, arm = 0, plot = 0, lv[MAX_LEVEL + 1] = {}; f32 food = 0, joy = 0, fed = 0; for (auto& c : s.C) if (c.alive) { cities++; lv[c.level] += c.pop; food += c.foodMonths * (f32)c.pop; joy += c.joy * (f32)c.pop; fed += c.fed * (f32)c.pop; } for (auto& n : s.N) nat += n.alive; for (auto& v : s.wars) wars += v.alive; for (auto& a : s.armies) arm += a.alive; for (auto& q : s.plots) plot += q.alive;
