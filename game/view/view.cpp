@@ -96,7 +96,7 @@ void Viewer::stepParts() {
         for (int g = 0; g < 9; g++) { const f32 zb = g == 8 ? 0.f : 24.f * (1 - (f32)(g + 1) / 9.f), xb = g == 8 ? q.p.x : lerp(a.x, q.p.x, .28f) + r.range(-1.1f, 1.1f); const vec2 d{xb - a.x, zb - za}; const f32 l = length(d); Particle o; o.pos = {(a.x + xb) * .5f, q.p.y}; o.z = q.z + (za + zb) * .5f; o.size = half2(.13f * q.k, l * .62f); o.col = colf(0xd8e6ff, k); o.kind = (u32)PK::Streak; o.rotGlow = half2(std::atan2(-d.x, d.y), 5); o.depth = -2; out.push_back(o); o.size = half2(.55f * q.k, l * .7f); o.col = colf(0x7090ff, k * .35f); out.push_back(o); a.x = xb; za = zb; }
         light(lift(q.p, q.z), 9 * q.k, 5 * k, 0xc0d8ff); i++;
     }
-    int n = 0; for (auto& s : out_->shocks) s = {};
+    int n = 0; while (n < 4 && out_->shocks[(size_t)n].strength != 0) n++;   // 黒い穴のゆがみは、peril() が先に入れている
     for (size_t i = 0; i < wave_.size();) { Wave& q = wave_[i]; q.t += dt; if (q.t >= q.life) { q = wave_.back(); wave_.pop_back(); continue; } if (n < 4) { const f32 u = q.t / q.life; out_->shocks[(size_t)n++] = {q.p, .3f + q.r * (1 - sq(1 - u)), q.k * (1 - u) * (calm_ ? .3f : 1.f)}; } i++; }
     for (size_t i = 0; i < pops.size();) { pops[i].t += dt; if (pops[i].t >= pops[i].life) { pops[i] = pops.back(); pops.pop_back(); } else i++; }
 }
