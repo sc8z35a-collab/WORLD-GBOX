@@ -168,6 +168,8 @@ public:
     int rot = 0;                // 画面の回転 (0/1/2/3 = 0/90/180/270 度)
     VkFormat fmt = VK_FORMAT_UNDEFINED;
     bool valid() const { return sc_ != VK_NULL_HANDLE; }
+    bool stale = false;         // 「いまの画面に合っていない」と言われた (向きが 180 度変わったときなど)
+    bool changed(Device& d);    // 本当に向きか大きさが変わっているか
 
 private:
     VkSwapchainKHR sc_ = VK_NULL_HANDLE;

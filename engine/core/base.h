@@ -189,6 +189,7 @@ Worley worleyTile(f32 x, f32 y, int px, int py, u32 seed);
 void logf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 f64 nowSec();
+f64 bootSec();                       // スマホが眠っている間も進む時計
 u64 nowNs();
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
 

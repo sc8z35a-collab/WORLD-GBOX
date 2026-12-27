@@ -14,7 +14,7 @@ struct Config {
     f32 master = .8f, music = .55f, sfx = .85f; bool buzz = true;         // 音と手ごたえ
     bool away = true, notify = true; int awaySpeed = 1, autoMin = 5;      // 留守番モード / 自動セーブの間隔 (分)
     bool cine = true; int cineWait = 30, cineKind = 0;                    // 見どころカメラ: 触らないで何秒たったら / 0 おまかせ 1 物語 2 街づくり 3 戦い 4 自然
-    int speed = 1; bool knowAway = false, sameGift = false;               // knowAway: 電池の設定の案内を見た / sameGift: 神の手で、次に押した相手にも同じ物を授ける
+    int speed = 1; bool knowAway = false, sameGift = false, perf = false;               // knowAway: 電池の設定の案内を見た / sameGift: 神の手で、次に押した相手にも同じ物を授ける / perf: 動きの数字を画面に出す
     std::vector<int> favPow, lastPow; std::vector<i64> favGift, lastGift; // よく使う力と、神の手の中身
 
     void load(const std::string& path); bool save(const std::string& path) const;

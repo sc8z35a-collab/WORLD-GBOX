@@ -12,7 +12,7 @@ template <class F> void each(Config& c, F f) {
     auto& g = c.gfx; f("quality", g.quality); f("fps", g.fps); f("scale", g.scale); f("autoScale", g.autoScale); f("shadow", g.shadow); f("soft", g.soft); f("ao", g.ao); f("water", g.water); f("clouds", g.clouds); f("spec", g.spec); f("sway", g.sway); f("bloom", g.bloom); f("weather", g.weather); f("msaa", g.msaa); f("reflect", g.reflect); f("relief", g.relief); f("grade", g.grade);
     f("bloomAmt", g.bloomAmt); f("saturation", g.saturation); f("contrast", g.contrast); f("vignette", g.vignette); f("brightness", g.brightness); f("shadowK", g.shadowK);
     f("ui", c.ui); f("calm", c.calm); f("sky", c.sky); f("amount", c.amount); f("border", c.border); f("fill", c.fill); f("tags", c.tags); f("moods", c.moods); f("flash", c.flash); f("master", c.master); f("music", c.music); f("sfx", c.sfx); f("buzz", c.buzz); f("away", c.away); f("notify", c.notify); f("awaySpeed", c.awaySpeed); f("autoMin", c.autoMin);
-    f("cine", c.cine); f("cineWait", c.cineWait); f("cineKind", c.cineKind); f("speed", c.speed); f("knowAway", c.knowAway); f("sameGift", c.sameGift); f("favPow", c.favPow); f("lastPow", c.lastPow); f("favGift", c.favGift); f("lastGift", c.lastGift);
+    f("cine", c.cine); f("cineWait", c.cineWait); f("cineKind", c.cineKind); f("speed", c.speed); f("knowAway", c.knowAway); f("sameGift", c.sameGift); f("perf", c.perf); f("favPow", c.favPow); f("lastPow", c.lastPow); f("favGift", c.favGift); f("lastGift", c.lastGift);
 }
 struct Put {
     std::string o; void operator()(const char* n, const int& v) { o += fmt("%s=%d\n", n, v); } void operator()(const char* n, const bool& v) { o += fmt("%s=%d\n", n, v ? 1 : 0); } void operator()(const char* n, const f32& v) { o += fmt("%s=%.4f\n", n, v); }

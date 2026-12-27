@@ -228,14 +228,25 @@ void Renderer::loadIcons(Draw2D& d) { d.icons = iconInfo_; d.iconIndex.clear(); 
 // ------------------------------------------------------------ 設定と描画先
 void Renderer::apply(const Settings& s) {
     Settings o = set_; set_ = s;
-    bool hd = s.quality == 2;
+    bool hd = s.quality == 2; const f32 before = o.scale * dyn_; if (o.quality != s.quality || o.fps != s.fps || !s.autoScale) { dyn_ = 1; wait_ = 12; balT_ = calmT_ = 0; balN_ = lateN_ = 0; }
     if (hd != wantHd_) {
         wantHd_ = hd;
         if (!next_ && (!pack_ || (pack_->h.hd != 0) != hd)) { next_ = openPack(hd); if (!next_) { logf("この品質のテクスチャは使えません"); set_.quality = 1; wantHd_ = false; } }
     }
     auto key = [](const Settings& q) { return std::tuple(q.shadow, q.soft, q.ao, q.water, q.clouds, q.spec, q.sway, q.bloom, q.weather, q.msaa, q.reflect, q.relief, q.grade); };
     if (key(o) != key(s)) pipesDirty_ = true;
-    if (o.scale != s.scale || o.msaa != s.msaa || o.reflect != s.reflect) { if (dev_.dev && outW_) createTargets(outW_, outH_); }
+    if (before != s.scale * dyn_ || o.msaa != s.msaa || o.reflect != s.reflect) { if (dev_.dev && outW_) createTargets(outW_, outH_); }
+}
+
+// 1 秒ごとに、間に合わなかった枚数を数える。続けて遅れたら細かさを 1 段下げ、しばらく遅れなければ 1 段上げてみる。上げてすぐ遅れたら、次に試すまでの時間をのばす
+// (GPU の時間だけでは決めない。空いているときは GPU の速さ自体が下がり、いつも忙しく見えるため)
+void Renderer::balance(f32 gap, f32 budget) {
+    if (!set_.autoScale || !pack_ || next_ || budget <= 0) return; if (gap > 400) { balT_ = 0; balN_ = lateN_ = 0; return; }   // 止まっていた後は数え直す
+    balT_ += gap * .001f; balN_++; if (gap > budget * 1.4f) lateN_ += clamp((int)(gap / budget + .4f) - 1, 1, 4); if (balT_ < 1) return;
+    const f32 late = (f32)lateN_ / (f32)tmax(1, balN_ + lateN_), span = balT_; balT_ = 0; balN_ = lateN_ = 0; upT_ += span; f32 to = dyn_;
+    if (late > .12f && stats.gpuMs > budget * .7f) { calmT_ = 0; to = tmax(.55f, dyn_ * (late > .4f ? .78f : .88f)); if (upT_ < 8) wait_ = tmin(wait_ * 2, 240.f); }
+    else if (late < .03f) { calmT_ += span; if (dyn_ < 1 && calmT_ > wait_) { to = tmin(1.f, dyn_ * 1.13f); calmT_ = upT_ = 0; } } else calmT_ = 0;
+    if (to != dyn_) { dyn_ = to; if (outW_) createTargets(outW_, outH_); logf("scale %.2f (late %.0f%%, gpu %.1f / %.1f ms)", scaleNow(), late * 100, stats.gpuMs, budget); }
 }
 
 bool Renderer::setWindow(u32 w, u32 h) {
@@ -254,7 +265,7 @@ void Renderer::destroyTargets() {
 }
 void Renderer::createTargets(u32 w, u32 h) {
     dev_.waitIdle(); destroyTargets();
-    f32 k = clamp(set_.scale, .4f, 1.f);
+    f32 k = tmin(scaleNow(), 1.f);
     rw_ = tmax(16u, (u32)((f32)w * k) & ~1u); rh_ = tmax(16u, (u32)((f32)h * k) & ~1u);
     const VkImageUsageFlags C = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, D = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     u32 ms = set_.msaa ? tmin(4u, dev_.caps.maxSamples) : 1;
@@ -558,7 +569,7 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
     transition(cmd, out, Use::Color, true);
     beginRender(cmd, {.color = &out});
     const Image& bl = nb > 1 ? bloomU_[0] : scene_; const Image& gl = nb > 4 ? bloomU_[2] : bl;
-    Push q{}; q.p0 = {0, 0, 1, 1}; q.p1 = {0, set_.scale < .99f ? .35f : 0.f, 0, 0};
+    Push q{}; q.p0 = {0, 0, 1, 1}; q.p1 = {0, scaleNow() < .99f ? .35f : 0.f, 0, 0};
     full(cmd, pipe_[P_COMP], scene_, bl, &q);
     if (qOff != ~0u && !ui.prims.empty()) {
         constexpr vec4 ROT[4] = {{1, 0, 0, 1}, {0, -1, 1, 0}, {-1, 0, 0, -1}, {0, 1, -1, 0}};

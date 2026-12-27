@@ -217,6 +217,50 @@ int unitSheet(int argc, char** argv, JobSystem& js) {
     return 0;
 }
 
+// アプリのアイコン: 「箱の中の世界」。草の生えた 1 つの大きな箱の上に、木と家と塔が立つ
+//   artgen appicon <出力先> : ic_front.png (432, 起動の絵と前の層) と ic_back.png (432, 後ろの空) と ic_store.png (1024, 角丸なしの 1 枚絵)
+int appIcon(const std::string& dir, JobSystem& js) {
+    using namespace art; auto lin = [](u32 c) { const vec3 v = rgb(c); return vec3{srgbToLin(v.x), srgbToLin(v.y), srgbToLin(v.z)}; }; const int N = 1728; const f32 ppt = 118;           // 4 倍で描いて縮める
+    struct Piece { int spr; f32 x, y, k; };   // k = 模型の大きさ
+    std::vector<vec4> px((size_t)(N * N), vec4{0, 0, 0, 0}); const f32 top = 2.25f, W = 4.15f, D0 = -2.0f, D1 = 2.0f; const f32 ox = (f32)N * .5f, oy = (f32)N * .5f - ppt * 2.95f;   // oy: 箱の下のはし
+    auto over = [&](const SpriteImg& s, f32 wx, f32 wy, vec3 team) {
+        const int X = (int)std::lround(ox + wx * ppt) + s.ox, Y = N - (int)std::lround(oy + wy * ppt) - s.oy - s.h; vec3 d1 = lin(0xe8b060), d2 = lin(0xc85a44);
+        for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) { const int qx = X + x, qy = Y + y; if (qx < 0 || qy < 0 || qx >= N || qy >= N) continue; const f32 al = (f32)(s.A[(size_t)(y * s.w + x)] >> 24) / 255.f; if (al <= 0) continue; const u32 c = lit(s, x, y, 0xff000000u, team, d1, d2, lin(0x6a4428), lin(0xf0c098)); vec4& o = px[(size_t)(qy * N + qx)]; const vec3 l{srgbToLin((f32)(c & 255) / 255.f), srgbToLin((f32)(c >> 8 & 255) / 255.f), srgbToLin((f32)(c >> 16 & 255) / 255.f)}; o = vec4{lerp(vec3{o.x, o.y, o.z}, l, al), tmax(o.w, al + o.w * (1 - al))}; }
+    };
+    {   // 箱
+        Grid g; g.reset(40, {-W - .5f, D0 - .6f, 0}, {W + .5f, D1 + .3f, top + .5f}, 7); auto mk = [&](u32 c, Pat p, u32 c2, f32 sc, f32 gl = 0) { Mat m; m.col = rgb(c); m.col2 = rgb(c2 ? c2 : c); m.pat = p; m.scale = sc; m.gloss = gl; m.grime = .15f; return g.mat(m); };
+        const M grass = mk(0x6cbf4c, Pat::Moss, 0x8ad25c, .8f), soil = mk(0x8f5f3b, Pat::Noise, 0, 1), deep = mk(0x6d4630, Pat::Cobble, 0x4c3022, .8f), rock = mk(0x6f7a90, Pat::Cobble, 0x505a70, .8f), water = mk(0x3fb2e0, Pat::Plain, 0, 1, .9f), sand = mk(0xf0dc9c, Pat::Sand, 0, 1), gold = mk(0xffcb45, Pat::Metal, 0xe59a20, 1, .8f), path = mk(0xd8c39a, Pat::Cobble, 0xa8936c, .7f), gem = mk(0x7de8ff, Pat::Crystal, 0x3aa0e8, 1, .9f);
+        const f32 r = .42f; auto in = [&](vec3 q, f32 e) { const f32 dx = std::fabs(q.x) - (W - e - r), dy = std::fabs(q.y - (D0 + D1) * .5f) - ((D1 - D0) * .5f - e - r), dz = q.z < r ? r - q.z : 0; const f32 a = tmax(dx, 0.f), b = tmax(dy, 0.f); return std::sqrt(a * a + b * b + dz * dz) < r; };
+        g.fill(g.lo, g.hi, [&](vec3 q) {
+            const f32 n = vnoise(q.x * 2.2f + 9, q.y * 2.2f + 5, 3), drip = top - .34f - .42f * std::fabs(std::sin(q.x * 2.3f + .6f)) * (.5f + .7f * vnoise(q.x * 3.1f, q.y * 2, 8));
+            if (q.z > top || !in(q, q.z > drip ? -.10f : 0.f)) return -1;
+            const f32 pond = std::hypot((q.x - 1.70f) / 1.35f, (q.y + 1.05f) / .60f) + (n - .5f) * .3f; if (q.z > top - .30f && pond < 1) return q.z > top - .13f ? -1 : (int)water; if (q.z > top - .35f && pond < 1.24f) return (int)sand;
+            if (q.z > top - .2f && std::fabs(q.x + .75f + std::sin(q.y * 1.3f) * .35f) < .36f && q.y < .3f) return (int)path;
+            if (q.z > drip) return (int)grass; const f32 l = q.z + (n - .5f) * .5f; if (l < .72f) { return std::fabs(q.x) < W - .5f && vnoise(q.x * 4, q.z * 4 + q.y * 3, 21) > .80f ? (int)gem : (int)rock; } return l < 1.25f ? (int)deep : (int)soil;
+        });
+        g.fill({-1.4f, D0 - .46f, .0f}, {1.4f, D0 + .2f, 2.6f}, [&](vec3 q) {   // 前の面の「G」
+            const f32 x = q.x, z = q.z - 1.06f, d = std::hypot(x, z), a = std::atan2(z, x); const bool ring = d > .56f && d < 1.00f && !(a > -.12f && a < .74f), bar = z < .06f && z > -.34f && x > .10f && x < .98f, leg = x > .56f && x < .98f && z < .06f && z > -.55f && d < 1.06f; return ring || bar || leg ? (int)gold : -1; });
+        RenderOpts o; o.ppt = (int)ppt; o.ss = 1; o.hd = true; o.aoRays = 40; o.ground = false; SpriteImg s; render(g, o, s); over(s, 0, 0, lin(0x3a7ae0));
+    }
+    std::vector<Piece> v = {{sprHouse(0, 11, 0), .62f, 1.25f, .32f}, {sprHouse(0, 8, 0), 2.60f, 1.00f, .42f}, {sprHouse(0, 5, 1), -1.10f, .95f, .50f}, {sprHouse(1, 3, 0), -2.95f, .55f, .50f}, {sprTree((int)Tree::Oak, 0), -3.15f, -1.25f, .95f}, {sprTree((int)Tree::Cherry, 1), 3.45f, -.75f, .95f}, {sprTree((int)Tree::Pine, 0), -3.70f, 1.35f, .9f}, {sprTree((int)Tree::Birch, 1), .15f, -.35f, .62f}, {sprProp(Prop::Tulip), -1.95f, -1.55f, 1}}; std::stable_sort(v.begin(), v.end(), [](const Piece& a, const Piece& b) { return a.y > b.y; }); std::vector<SpriteImg> im(v.size());
+    js.parallelFor((int)v.size(), 1, [&](int a, int e, int) { for (int i = a; i < e; i++) { Grid g; RenderOpts o = spriteOpts(v[(size_t)i].spr, true); o.ppt = (int)(ppt * v[(size_t)i].k); o.hd = true; buildSprite(g, v[(size_t)i].spr, 40); render(g, o, im[(size_t)i]); } });
+    for (size_t i = 0; i < v.size(); i++) {   // 足元の影を置いてから、物を重ねる
+        const f32 rx = tmin(1.3f, (f32)im[i].w / ppt * .50f), cx = ox + (v[i].x + .18f) * ppt, cy = (f32)N - (oy + (v[i].y + top + .06f) * ppt); for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { const f32 d = std::hypot(((f32)x - cx) / (rx * ppt), ((f32)y - cy) / (rx * .62f * ppt)); if (d < 1) { vec4& p = px[(size_t)(y * N + x)]; if (p.w > .5f && (f32)y > (f32)N - (oy + (top + D1) * ppt)) { const f32 k = 1 - .42f * smoothstep(1.f, .45f, d); p.x *= k; p.y *= k; p.z *= k; } } }
+        over(im[i], v[i].x, v[i].y + top, lin(0x3a7ae0));
+    }
+    auto out = [&](const std::string& f, int n, f32 zoom, bool sky, bool art) {
+        Img o; o.init(n, n, 0); const f32 k = (f32)N / (f32)n / zoom;
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+            vec4 a{0, 0, 0, 0}; const int S = 5; if (art) for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) { const int X = (int)((f32)N * .5f + ((f32)x + ((f32)i + .5f) / S - (f32)n * .5f) * k), Y = (int)((f32)N * .5f + ((f32)y + ((f32)j + .5f) / S - (f32)n * .5f) * k); if (X >= 0 && Y >= 0 && X < N && Y < N) { const vec4& q = px[(size_t)(Y * N + X)]; a.x += q.x * q.w; a.y += q.y * q.w; a.z += q.z * q.w; a.w += q.w; } }
+            a = a * (1.f / 25.f); vec3 c = a.w > 0 ? vec3{a.x, a.y, a.z} * (1 / a.w) : vec3{0, 0, 0}; f32 al = a.w;
+            if (sky) { const f32 v0 = (f32)y / (f32)n, u0 = (f32)x / (f32)n - .5f, d = std::hypot(u0, v0 - .52f); vec3 b = lerp(lin(0x2b6fd6), lin(0x9fdcff), smoothstep(0.f, .95f, v0)); b = lerp(b, lin(0xfff0c4), .75f * smoothstep(.46f, .02f, d)); const f32 cl = smoothstep(.55f, .8f, fbm(u0 * 5 + 3, v0 * 9, 5, 4)); b = lerp(b, vec3{1, 1, 1}, cl * .5f); c = lerp(b, c, al); al = 1; }
+            auto q = [](f32 t) { return (u32)clamp((int)(linToSrgb(sat(t)) * 255.f + .5f), 0, 255); }; o.p[(size_t)(y * n + x)] = q(c.x) | q(c.y) << 8 | q(c.z) << 16 | (u32)(al * 255.f + .5f) << 24;
+        }
+        if (!o.save((dir + "/" + f).c_str())) fatal("write %s", f.c_str());
+    };
+    out("ic_front.png", 432, .84f, false, true); out("ic_back.png", 432, 1, true, false); out("ic_splash.png", 864, .84f, false, true); out("ic_store.png", 1024, 1.16f, true, true); return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -227,6 +271,7 @@ int main(int argc, char** argv) {
     if (cmd == "ground") return groundSheet(argc, argv, js);
     if (cmd == "unit") return unitSheet(argc, argv, js);
     if (cmd == "avg") return avgTable(argv[2], js);
+    if (cmd == "appicon") return appIcon(argv[2], js);
     if (cmd == "iconsheet") return iconSheet(argv[2], argc > 3 ? atoi(argv[3]) : 72, js);
 #ifndef ARTGEN_STUB
     if (cmd == "pack") return packAtlas(argv[2], argc > 3 && atoi(argv[3]), js);

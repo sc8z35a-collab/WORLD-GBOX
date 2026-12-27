@@ -6,7 +6,7 @@ local.properties
 *.idsig
 *.keystore
 *.jks
-/android/app/src/main/assets/
+*.pass
 /out/
 __pycache__/
 *.pyc

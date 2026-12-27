@@ -46,6 +46,10 @@ void App::tags() {
 }
 
 // ------------------------------------------------------------ 上の帯
+// 動きの数字。設定の「画質」の一番下で出せる
+void App::perfBox(f32 y) {
+    if (now_ - repAt_ > .5) { repAt_ = now_; rep_ = report(); } auto u = [&](f32 v) { return k_.u(v); }; const f32 w = tmin(k_.safe.w - u(16), u(330)), h = k_.wrap({}, rep_, 10.5f, w - u(16), INK, 14, false); k_.d.rect({k_.safe.x + u(8), y, w, h + u(10)}, Color(6, 10, 24, 176), u(8)); k_.wrap({k_.safe.x + u(16), y + u(5)}, rep_, 10.5f, w - u(16), Color(214, 226, 244), 14);
+}
 void App::topBar() {
     const view::Snap& s = *view_.now(); Draw2D& d = k_.d; auto u = [&](f32 v) { return k_.u(v); }; const Rect sf = k_.safe; const f32 h = u(48), y = sf.y + u(8);
     {   // 年・季節・人口・文明の段階。押すと世界のようす

@@ -14,17 +14,22 @@ bool house(u32 spr) { static const u32 a = (u32)art::sprHouse(0, 1, 0), b = (u32
 
 App::~App() { if (pre_.joinable()) pre_.join(); host_.stop(); }
 
-bool App::init(render::Renderer& r, Platform p, int workers) {
-    r_ = &r; p_ = std::move(p); cfgPath_ = p_.dir + "/config.txt"; cfg_.load(cfgPath_); speed_ = cfg_.speed; r.apply(cfg_.gfx); r.loadIcons(k_.d); k_.sprite = [this](int id) -> const art::SpriteDef* { return r_->ready() ? r_->sprite(id) : nullptr; };
-    u32 pal[256]; for (int i = 0; i < 256; i++) pal[i] = Color(PALETTE[i]).packed(); r.setPalette(pal); const auto& L = powers(); byTab_.resize((size_t)Tab::COUNT); for (size_t i = 0; i < L.size(); i++) byTab_[(size_t)L[i].tab].push_back((int)i);
+void App::init(Platform p, int workers, bool outside, bool stopped) {
+    p_ = std::move(p); cfgPath_ = p_.dir + "/config.txt"; cfg_.load(cfgPath_); speed_ = cfg_.speed; stopped_ = stopped; k_.sprite = [this](int id) -> const art::SpriteDef* { return r_ && r_->ready() ? r_->sprite(id) : nullptr; }; const auto& L = powers(); byTab_.resize((size_t)Tab::COUNT); for (size_t i = 0; i < L.size(); i++) byTab_[(size_t)L[i].tab].push_back((int)i);
     const u64 t = (u64)std::time(nullptr); new_.gen.seed = hash32((u32)t) % 1000000u; new_.gen.size = 384; new_.gen.civs = 7; host_.autoSec = cfg_.autoMin * 60; host_.start(p_.dir, workers); was_ = host_.session();
-    if (was_.ok) { resuming_ = mine_ = true; host_.speed(0); host_.resume(was_); }                                              // 題名の後ろに、前の世界の続きを映す
-    else demo();
-    return true;
+    if (was_.ok && outside && was_.outside && cfg_.away) { mine_ = away_ = leaving_ = true; scr_ = Scr::Play; awayYear_ = was_.tick / YEAR; host_.speed(0); host_.away(true, cfg_.awaySpeed); host_.resume(was_, missed()); }   // 画面なしのまま、止まっていた分も進める
+    else if (was_.ok) { resuming_ = mine_ = true; host_.speed(0); host_.resume(was_); }                                         // 題名の後ろに、前の世界の続きを映す
+    else if (!outside) demo();
 }
+void App::attach(render::Renderer& r) {
+    r_ = &r; r.apply(cfg_.gfx); r.loadIcons(k_.d); u32 pal[256]; for (int i = 0; i < 256; i++) pal[i] = Color(PALETTE[i]).packed(); r.setPalette(pal); listFresh_ = preShown_ = preAsked_ = false; filmAt_ = -1;
+    if (!world_) { if (!away_ && !was_.ok && st_.phase == Phase::Empty && host_.status().phase == Phase::Empty) demo(); return; }
+    r.newMap(st_.w, st_.h); tilesGot_ = 0; for (auto& b : built_) b.clear(); if (owner_) r.uploadOwner(*owner_); if (const auto s = slow()) for (const auto& n : s->nations) r.setTeam(n.id + 1, Color(n.c0).packed(), Color(n.c1).packed()); host_.resend();
+}
+i64 App::missed() const { return was_.outside && was_.when > 0 ? clamp<i64>((i64)std::time(nullptr) - was_.when, 0, 24 * 3600) * 10 * clamp(was_.speed, 1, 5) : 0; }   // 止まっていた間に進むはずだった回数。最大 24 時間ぶん
 void App::demo() { NewWorld n; n.demo = true; n.gen.size = 256; n.gen.seed = 48; n.gen.civs = 5; n.startLv = 7; n.people = 1800; n.name = "World GBOX"; mine_ = false; host_.speed(1); host_.make(n); }   // 初めてのときは、見本の世界を映す
 void App::resize(f32 w, f32 h, f32 dp, Rect safe) { const bool first = k_.scr.x <= 0; const vec2 c = first ? vec2{} : cam_.pos; k_.scr = {w, h}; k_.safe = safe; k_.dp = dp * cfg_.ui; sheetPull_ = 0; maxPpt_ = dp * 62; if (st_.w > 0) minPpt_ = tmin(w / (f32)st_.w, h / (f32)st_.h) * .92f; if (!first) { cam_.pos = c; clampCam(); } }
-void App::applyConfig(bool save) { r_->apply(cfg_.gfx); host_.autoSec = cfg_.autoMin * 60; if (save) { dirtyCfg_ = true; cfgAt_ = now_; } }
+void App::applyConfig(bool save) { if (r_) r_->apply(cfg_.gfx); host_.autoSec = cfg_.autoMin * 60; if (save) { dirtyCfg_ = true; cfgAt_ = now_; } }
 bool App::settled() const { return st_.phase == Phase::Ready && st_.world == world_ && placed_ && tilesGot_ >= st_.w * st_.h / 1024 && !flying_; }
 u32 App::firstUid() const { const view::Snap* s = view_.now(); if (!s || s->men.empty()) return 0; u32 best = 0; f32 bd = 1e9f; for (const view::Man& m : s->men) { const f32 d = dist2(m.b, cam_.pos); if (d < bd) { bd = d; best = m.uid; } } return best; }
 bool App::pick(const std::string& n) { const auto& L = powers(); for (size_t i = 0; i < L.size(); i++) if (L[i].name == n) { tab_ = (int)L[i].tab; choose((int)i, true); return true; } return false; }
@@ -82,7 +87,7 @@ void App::camera(f32 dt) {
 i32 App::nationAt(vec2 g) const { if (!owner_ || g.x < 0 || g.y < 0 || g.x >= (f32)st_.w || g.y >= (f32)st_.h) return -1; const size_t i = (size_t)((int)g.y / ZONE * (st_.w / ZONE) + (int)g.x / ZONE); return i < owner_->size() ? (i32)(*owner_)[i] - 1 : -1; }
 int App::cityNear(vec2 px, f32 r) const { const auto s = slow(); if (!s) return -1; int best = -1; f32 bd = k_.u(r) * k_.u(r); for (const auto& c : s->cities) { const f32 d = dist2(Viewer::pixel(cam_, k_.scr, view_.lift(c.pos, c.z)), px); if (d < bd) { bd = d; best = c.id; } } return best; }
 bool App::houseAt(vec2 p, ivec2& tile) const {                            // 高い建物は、屋根を押しても足元のタイルが分かるようにする
-    if (built_.empty() || cam_.ppt < 5) return false; f32 best = 1e9f; const f32 zs = view_.lift({0, 0}, 1).y;
+    if (built_.empty() || !r_ || cam_.ppt < 5) return false; f32 best = 1e9f; const f32 zs = view_.lift({0, 0}, 1).y;
     for (i32 c : req_.shown) for (const render::Inst& q : built_[(size_t)c]) { const art::SpriteDef* d = r_->sprite((int)(q.spr & 0xffffu)); if (!d || !d->w) continue; const f32 k = 1.f / (f32)d->ppt, x0 = q.pos.x + (f32)d->ox * k, y0 = q.pos.y + q.z * zs + (f32)d->oy * k * zs; if (p.x < x0 || p.x > x0 + (f32)d->w * k || p.y < y0 || p.y > y0 + (f32)d->h * k * zs * .92f || q.pos.y > best) continue; best = q.pos.y; tile = {(int)std::floor(q.pos.x), (int)std::floor(q.pos.y)}; }
     return best < 1e8f;
 }
@@ -156,19 +161,25 @@ void App::act(const ui::Act& a) {
 }
 void App::ask(const std::string& t, const std::string& s, int max, std::function<void(const std::string&)> f) { answer_ = std::move(f); if (p_.ask) p_.ask(t, s, max); }
 void App::answer(bool ok, const std::string& s) { if (ok && answer_) answer_(s); answer_ = nullptr; }
-void App::brought(const std::string& path) { SaveInfo i; if (!readInfo(path, i)) { toast("このファイルは、World GBOX のセーブではありません", "trash", C_BAD); return; } confirm("取りこんだ世界を開く", fmt("「%s」(%lld年・人口 %d人) を開きます。", i.name.c_str(), (long long)(i.tick / YEAR), i.pop), "開く", [this, path] { depart(); host_.load(path); }); }
+void App::brought(const std::string& path) { SaveInfo i; if (!readInfo(path, i)) { toast("このファイルは、World GBOX のセーブではありません", "trash", C_BAD); return; } confirm("取りこんだ世界を開く", fmt("「%s」(%lld年・人口 %d人) を開きます。", i.name.c_str(), (long long)(i.tick / YEAR), i.pop), "開く", [this, path] { depart(); tidy_ = path; host_.load(path); }); }
 void App::toast(const std::string& s, const std::string& ic, u32 col, f32 life) { for (Toast& t : toasts_) if (t.text == s && t.kind == 0) { t.t0 = tmax(t.t0, now_ - .3); return; } Toast t; t.text = s; t.icon = ic; t.t0 = now_; t.life = life; t.col = col; toasts_.push_back(std::move(t)); while (toasts_.size() > 6) toasts_.pop_front(); }
 void App::confirm(const std::string& t, const std::string& s, const std::string& y, std::function<void()> f, bool danger) { conf_ = {t, s, y, std::move(f), danger, now_}; snd(Snd::Open); }
 void App::setSpeed(int s) { paused_ = s <= 0; if (s > 0 && s != speed_) { speed_ = cfg_.speed = clamp(s, 1, 5); dirtyCfg_ = true; cfgAt_ = now_; } if (scr_ == Scr::Play) host_.speed(paused_ ? 0 : speed_); }
 
 // ------------------------------------------------------------ 世界に入る・離れる・戻る
 void App::enter() {
-    scr_ = Scr::Play; wantPlay_ = false; mine_ = true; stack_.clear(); paused_ = false; touched_ = now_; flying_ = false; setSpeed(speed_); snd(Snd::Open);
-    if (resuming_) { resuming_ = false; if (was_.outside && cfg_.away && was_.when > 0) { const i64 gap = clamp<i64>((i64)std::time(nullptr) - was_.when, 0, 24 * 3600), n = gap * 10 * clamp(was_.speed, 1, 5); if (n > 600) { host_.owe(n); toast(fmt("留守の間の %.1f 年ぶんを、速く進めて追いつきます", (f64)n / YEAR), "clock", 0, 6); } } }
+    scr_ = Scr::Play; wantPlay_ = false; mine_ = true; stack_.clear(); paused_ = false; touched_ = now_; flying_ = false; setSpeed(speed_); snd(Snd::Open); if (!tidy_.empty()) { host_.save(SK_AUTO, 0, true); tidy_.clear(); }   // 取りこんだファイルは消えることがあるので、すぐ自分のセーブを作って続きの元にする
+    if (!resuming_) return; resuming_ = false; const i64 n = cfg_.away ? missed() : 0; if (n <= 600) return; const std::string yr = fmt("%.1f 年", (f64)n / YEAR);
+    if (stopped_) { confirm("留守の間の分", "この世界は、途中で止められていました。止まっていた間の " + yr + "ぶんを、速く進めて追いつきますか？", "追いつく", [this, n] { host_.owe(n); }); conf_.no = "止まった所から"; }   // 自分で止めたときは、勝手に進めない
+    else { host_.owe(n); toast("留守の間の " + yr + "ぶんを、速く進めて追いつきます", "clock", 0, 6); }
 }
-void App::pause() {
-    cancel(); if (dirtyCfg_) { cfg_.save(cfgPath_); dirtyCfg_ = false; } if (scr_ != Scr::Play || st_.phase != Phase::Ready) { host_.speed(0); return; } awayYear_ = view_.now() ? view_.now()->year : 0; awayAt_ = nowSec(); if (steer_) unfollow(); host_.save(SK_AWAY, 1, true);
-    if (cfg_.away && !paused_) { away_ = true; host_.away(true, cfg_.awaySpeed); } else host_.speed(0);
+bool App::pause(bool brief) {
+    cancel(); if (dirtyCfg_) { cfg_.save(cfgPath_); dirtyCfg_ = false; } if (away_) return true; if (scr_ != Scr::Play || st_.phase != Phase::Ready) { host_.speed(0); return false; } awayYear_ = view_.now() ? view_.now()->year : 0; awayAt_ = nowSec(); if (steer_) unfollow(); host_.save(SK_AWAY, 1, true);
+    if (cfg_.away && !paused_ && !brief) { away_ = true; host_.away(true, low_ ? 1 : cfg_.awaySpeed); return true; } host_.speed(0); return false;
+}
+void App::halt() { if (!away_) return; away_ = false; paused_ = true; host_.speed(0); host_.away(false); host_.save(SK_AUTO, 0, true); }
+void App::battery(int pct, bool charging) {                             // 残り 15% から 1 倍、残り 5% からは 1 分ごとにセーブ
+    const bool low = !charging && pct <= 15; if (low != low_) { low_ = low; if (away_) host_.away(true, low ? 1 : cfg_.awaySpeed); } host_.autoSec = !charging && pct <= 5 ? 60 : cfg_.autoMin * 60;
 }
 void App::resume() { touched_ = now_ = nowSec(); if (away_) { away_ = false; host_.away(false); leaving_ = true; if (!cfg_.knowAway && p_.phone) { stack_.clear(); push({Sheet::Guide, {}}); } } if (scr_ == Scr::Play) host_.speed(paused_ ? 0 : speed_); else host_.speed(mine_ ? 0 : 1); }
 void App::quit(f64 sec) { if (dirtyCfg_) cfg_.save(cfgPath_); if (scr_ == Scr::Play && st_.phase == Phase::Ready) { host_.away(false); host_.save(SK_AWAY, 1, true); host_.flushSaves(sec); } host_.stop(); }
@@ -197,6 +208,7 @@ void App::receive(f64) {
 
 // ------------------------------------------------------------ 1 画面
 void App::frame(f64 now, f32 dt) {
+    const f64 began = nowSec(); { const f32 ms = clamp(dt, 0.f, 1.f) * 1000; gap_ += (ms - gap_) * .04f; gapNow_ = tmax(gapNow_, ms); if (now - gapAt_ > 2) { gapAt_ = now; gapMax_ = gapNow_; gapNow_ = 0; } }
     now_ = now; dt_ = clamp(dt, 0.f, .1f); sounds.clear(); heard.clear(); jolt = 0; k_.dp = k_.dp > 0 ? k_.dp : 2.75f; receive(now); k_.calm = cfg_.calm; k_.begin(k_.scr, k_.safe, k_.dp, now, dt_); hands(dt_); cine(dt_); camera(dt_);
     const bool live = st_.phase == Phase::Ready && st_.world == world_ && world_ > 0; const int cw = st_.w / CHUNK, ch = st_.h / CHUNK; sc_.chunks.clear();
     if (live) {                                                          // 見えている範囲を計算の流れへ
@@ -206,7 +218,15 @@ void App::frame(f64 now, f32 dt) {
     view::Look lk; lk.sky = cfg_.sky; lk.amount = cfg_.amount; lk.calm = cfg_.calm; lk.border = cfg_.border; lk.fill = cfg_.fill; if (!stack_.empty() && stack_.back().k == Sheet::Page && stack_.back().q.kind == ui::PG_NATION) lk.nation = stack_.back().q.a; if (tool_.i >= 0 && powers()[(size_t)tool_.i].use == Use::Pick) { lk.fill = tmax(lk.fill, .24f); if (tool_.half && powers()[(size_t)tool_.i].kind != GP_CEDE) lk.nation = tool_.a; }
     sc_.cam = cam_; if (!cfg_.calm) sc_.cam.pos += view_.shake(); sc_.brush = {}; if (world_) { view_.frame(now, dt_, k_.scr, lk, sc_); jolt = view_.jolt; const f32 hx = k_.scr.x * .5f / cam_.ppt; for (const auto& e : view_.heard) { const f32 dx = (e.pos.x - cam_.pos.x) / hx, dy = (e.pos.y - cam_.pos.y) / (k_.scr.y * .5f / cam_.ppt), far = tmax(std::fabs(dx), std::fabs(dy)); heard.push_back({e, sat(1.25f - far * .55f) * sat(cam_.ppt / (k_.dp * 3)), clamp(dx, -1.f, 1.f)}); } } else sc_.units.clear();
     if (aiming_ && tool_.i >= 0) { const PowerDef& d = powers()[(size_t)tool_.i]; const vec2 g = view_.ground(Viewer::plane(cam_, k_.scr, aim_)); f32 r = tool_.r; if (d.opt == Opt::Bomb) r = d.r * BOMB_R[tool_.size]; sc_.brush.pos = g; sc_.brush.radius = tmax(.6f, r); sc_.brush.shape = 1; const bool bad = d.tab == Tab::Woe || d.tab == Tab::Bomb; sc_.brush.col = bad ? Color{255, 107, 66} : Color{255, 219, 107}; }
-    if (scr_ == Scr::Play) hud(); else title(); making(); confirmBox(); tip(); if (k_.taps && sounds.empty()) snd(Snd::Tap); k_.end(); if (dirtyCfg_ && now - cfgAt_ > 2) { cfg_.save(cfgPath_); dirtyCfg_ = false; }
+    if (scr_ == Scr::Play) hud(); else title(); making(); confirmBox(); tip(); if (cfg_.perf) perfBox(k_.safe.y + (scr_ == Scr::Play ? k_.u(64) : k_.u(8))); if (k_.taps && sounds.empty()) snd(Snd::Tap); k_.end(); if (dirtyCfg_ && now - cfgAt_ > 2) { cfg_.save(cfgPath_); dirtyCfg_ = false; } cpu_ += ((f32)(nowSec() - began) * 1000 - cpu_) * .04f;
+}
+std::string App::report() const {
+    static const char* const Q[] = {"通常", "高画質", "超高画質"}; std::string o; const auto& g = cfg_.gfx;
+    o += fmt("画面 %.1f 枚/秒 (間 %.1f ミリ秒、最大 %.1f) ・ 組み立て %.2f ミリ秒\n", 1000.f / tmax(gap_, .1f), gap_, gapMax_, cpu_);
+    if (r_) { const auto& s = r_->stats; o += fmt("GPU %.2f ミリ秒 (影 %.2f ・ 場面 %.2f ・ 仕上げ %.2f) ・ 物 %d ・ 区切り %d\n", s.gpuMs, s.shadowMs, s.sceneMs, s.postMs, s.sprites, s.chunks); }
+    o += fmt("%s ・ 目標 %d 枚 ・ 細かさ %d%% ・ 画面 %.0fx%.0f (dp %.2f)\n", Q[clamp(g.quality, 0, 2)], g.fps, (int)((r_ ? r_->scaleNow() : g.scale) * 100 + .5f), k_.scr.x, k_.scr.y, k_.dp);
+    if (st_.phase == Phase::Ready) o += fmt("世界 %d四方 ・ %lld年 ・ %s人 ・ 1 回 %.2f ミリ秒 (最大 %.1f) ・ %.0f 回/秒\n", st_.w, (long long)(view_.now() ? view_.now()->year : 0), view_.now() ? num(view_.now()->pop).c_str() : "0", st_.tickMs, st_.tickMax, st_.rate);
+    if (p_.report) o += p_.report(); while (!o.empty() && o.back() == '\n') o.pop_back(); return o;
 }
 
 }  // namespace gb::app

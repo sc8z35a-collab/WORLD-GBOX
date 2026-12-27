@@ -423,8 +423,13 @@ bool Swapchain::create(Device& d, u32 ww, u32 hh, bool vsync) {
         Image i; i.h = v; i.fmt = fmt; i.w = w; i.ht = h; i.view = d.createView(i, 0, 1, false); imgs_.push_back(i);
         VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VkSemaphore s; VKC(vkCreateSemaphore(d.dev, &si, nullptr, &s)); done_.push_back(s);
     }
-    logf("swapchain %ux%u rot %d x%u", w, h, rot, n);
+    stale = false; logf("swapchain %ux%u rot %d x%u", w, h, rot, n);
     return true;
+}
+bool Swapchain::changed(Device& d) {
+    stale = false; VkSurfaceCapabilitiesKHR sc; if (!sc_ || vkGetPhysicalDeviceSurfaceCapabilitiesKHR(d.pd, d.surface, &sc) != VK_SUCCESS) return false;
+    const VkSurfaceTransformFlagBitsKHR tr = sc.currentTransform; const int now = tr == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ? 1 : (tr == VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR ? 2 : (tr == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR ? 3 : 0));
+    VkExtent2D e = sc.currentExtent; if (now & 1) std::swap(e.width, e.height); return now != rot || (sc.currentExtent.width != ~0u && e.width && (e.width != w || e.height != h));
 }
 void Swapchain::destroy(Device& d) {
     if (d.dev) d.waitIdle();
@@ -436,14 +441,14 @@ void Swapchain::destroy(Device& d) {
 }
 int Swapchain::acquire(Device& d, VkSemaphore sem) {
     u32 i = 0; VkResult r = vkAcquireNextImageKHR(d.dev, sc_, 1'000'000'000ull, sem, VK_NULL_HANDLE, &i);
-    if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) { imgs_[i].layout = VK_IMAGE_LAYOUT_UNDEFINED; imgs_[i].stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT; imgs_[i].access = 0; return (int)i; }
+    if (r == VK_SUBOPTIMAL_KHR) stale = true; if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) { imgs_[i].layout = VK_IMAGE_LAYOUT_UNDEFINED; imgs_[i].stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT; imgs_[i].access = 0; return (int)i; }
     if (r != VK_TIMEOUT) logf("acquire: %s", resultName(r));
     return -1;
 }
 bool Swapchain::present(Device& d, u32 i) {
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &done_[i]; pi.swapchainCount = 1; pi.pSwapchains = &sc_; pi.pImageIndices = &i;
     VkResult r = vkQueuePresentKHR(d.q, &pi);
-    if (r == VK_ERROR_DEVICE_LOST) d.lost = true;
+    if (r == VK_ERROR_DEVICE_LOST) d.lost = true; if (r == VK_SUBOPTIMAL_KHR) stale = true;
     return r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
 }
 

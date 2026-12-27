@@ -136,6 +136,7 @@ u64 nowNs() {
     return (u64)t.tv_sec * 1000000000ULL + (u64)t.tv_nsec;
 }
 f64 nowSec() { return (f64)nowNs() * 1e-9; }
+f64 bootSec() { timespec t; clock_gettime(CLOCK_BOOTTIME, &t); return (f64)t.tv_sec + (f64)t.tv_nsec * 1e-9; }
 std::string fmt(const char* f, ...) {
     char buf[512];
     va_list ap; va_start(ap, f);

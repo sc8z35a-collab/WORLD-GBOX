@@ -26,6 +26,8 @@ public:
     void dropWindow() { if (dev_.dev) swap_.destroy(dev_); }
     void setSurface(VkSurfaceKHR s) { dev_.surface = s; }
     bool hasWindow() const { return swap_.valid(); }
+    bool windowChanged() { return swap_.stale && swap_.changed(dev_); }   // 画面の向きが変わったので、setWindow をやり直す
+    bool lost() const { return dev_.lost; }                                // GPU が止まった。描画を丸ごと作り直す
     u32 width() const { return outW_; }                 // 論理的な (回転後の) 大きさ
     u32 height() const { return outH_; }
 
@@ -48,6 +50,9 @@ public:
     void setPalette(const u32* pal256) { std::memcpy(tabPal_, pal256, sizeof tabPal_); }
     void setTeam(int i, u32 c0, u32 c1) { if (i >= 0 && i < 2048) { tabTeam_[i][0] = c0; tabTeam_[i][1] = c1; } }
 
+    // 重いときは自動で軽くする (Settings::autoScale)。画面へ出した 1 枚ごとに呼ぶ。gap: 前の 1 枚との間, budget: 目標の間 (ミリ秒)
+    void balance(f32 gap, f32 budget);
+    f32 scaleNow() const { return clamp(set_.scale * dyn_, .4f, 1.25f); }
     // 1 フレーム。false = 画面の作り直しが必要
     bool draw(const Scene& sc, const Draw2D& ui);
     bool drawOffscreen(const Scene& sc, const Draw2D& ui, u32 w, u32 h, std::vector<u8>& rgba);
@@ -88,6 +93,7 @@ private:
     AssetFn assets_;
     bool headless_ = false;
     Settings set_;
+    f32 dyn_ = 1, balT_ = 0, calmT_ = 0, upT_ = 99, wait_ = 12; int balN_ = 0, lateN_ = 0;   // dyn_: 自動で下げた細かさ / calmT_: 遅れていない時間 / upT_: 上げてからの時間 / wait_: 次に上げてみるまで (秒)
     u32 outW_ = 0, outH_ = 0, rw_ = 0, rh_ = 0;
     std::unique_ptr<Pack> pack_, next_;
     bool wantHd_ = false;
