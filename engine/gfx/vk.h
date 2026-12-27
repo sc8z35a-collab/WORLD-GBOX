@@ -75,7 +75,7 @@ struct Frame {
     Buffer ring;
     u64 ringPos = 0;
     VkQueryPool queries = VK_NULL_HANDLE;
-    u32 queryCount = 0;
+    u32 queryCount = 0, queryDone = 0;                                    // queryDone: 前の回に書かれた数 (いま読める)
     std::vector<std::function<void()>> trash;  // このフレームが GPU で終わってから実行
 };
 
@@ -158,7 +158,7 @@ class Swapchain {
 public:
     bool create(Device& d, u32 w, u32 h, bool vsync = true);
     void destroy(Device& d);
-    // -1 = 作り直しが必要
+    // -1 = 作り直しが必要 (late なら、待てば出せる)
     int acquire(Device& d, VkSemaphore sem);
     bool present(Device& d, u32 index);
     VkSemaphore renderDone(u32 i) const { return done_[i]; }
@@ -168,6 +168,7 @@ public:
     int rot = 0;                // 画面の回転 (0/1/2/3 = 0/90/180/270 度)
     VkFormat fmt = VK_FORMAT_UNDEFINED;
     bool valid() const { return sc_ != VK_NULL_HANDLE; }
+    bool late = false;          // 前の acquire() は、時間切れなだけ (作り直さなくてよい)
     bool stale = false;         // 「いまの画面に合っていない」と言われた (向きが 180 度変わったときなど)
     bool changed(Device& d);    // 本当に向きか大きさが変わっているか
 

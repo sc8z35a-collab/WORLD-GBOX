@@ -56,6 +56,8 @@ bool Device::init(bool headless, bool validation, const SurfaceFn& surf, std::st
         ext.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
 #ifdef __ANDROID__
         ext.push_back(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME);
+#else
+        ext.push_back(VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);            // 検証用: 画面のない窓
 #endif
     }
     if (validation) {
@@ -276,8 +278,8 @@ VkPipeline Device::createPipeline(const PipelineDesc& d, VkPipelineLayout layout
 
 Frame& Device::beginFrame() {
     Frame& f = cur();
-    VkResult r = vkWaitForFences(dev, 1, &f.fence, VK_TRUE, 3'000'000'000ull);
-    if (r != VK_SUCCESS) { logf("vkWaitForFences: %s", resultName(r)); if (r == VK_ERROR_DEVICE_LOST) lost = true; }
+    // 前の仕事が終わるまで、必ず待つ (途中で進むと、GPU が使っている物を書きかえてしまう)。1 分たっても終わらなければ、止まったと見て作り直す
+    for (int k = 0; !lost; k++) { const VkResult r = vkWaitForFences(dev, 1, &f.fence, VK_TRUE, 3'000'000'000ull); if (r == VK_SUCCESS) break; logf("vkWaitForFences: %s (%d)", resultName(r), k + 1); if (r != VK_TIMEOUT || k >= 19) lost = true; }
     for (auto& t : f.trash) t();
     f.trash.clear();
     vkResetCommandPool(dev, f.pool, 0);
@@ -285,7 +287,7 @@ Frame& Device::beginFrame() {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
     VKC(vkBeginCommandBuffer(f.cmd, &bi));
     vkCmdResetQueryPool(f.cmd, f.queries, 0, 32);
-    f.queryCount = 0;
+    f.queryDone = f.queryCount; f.queryCount = 0;                         // 前の回の分は、この命令が動くまで読める
     return f;
 }
 
@@ -443,7 +445,7 @@ int Swapchain::acquire(Device& d, VkSemaphore sem) {
     u32 i = 0; VkResult r = vkAcquireNextImageKHR(d.dev, sc_, 1'000'000'000ull, sem, VK_NULL_HANDLE, &i);
     if (r == VK_SUBOPTIMAL_KHR) stale = true; if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) { imgs_[i].layout = VK_IMAGE_LAYOUT_UNDEFINED; imgs_[i].stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT; imgs_[i].access = 0; return (int)i; }
     if (r != VK_TIMEOUT) logf("acquire: %s", resultName(r));
-    return -1;
+    late = r == VK_TIMEOUT; return -1;
 }
 bool Swapchain::present(Device& d, u32 i) {
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &done_[i]; pi.swapchainCount = 1; pi.pSwapchains = &sc_; pi.pImageIndices = &i;

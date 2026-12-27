@@ -584,12 +584,12 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
 bool Renderer::draw(const Scene& sc, const Draw2D& ui) {
     if (!swap_.valid() || dev_.lost) return false;
     Frame& f = dev_.beginFrame();
-    if (f.queryCount >= 4) {
+    if (f.queryDone >= 4) {
         u64 t[4]; if (vkGetQueryPoolResults(dev_.dev, f.queries, 0, 4, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) { f32 k = dev_.caps.timestampNs * 1e-6f; auto mixv = [](f32& v, f32 n) { if (n >= 0 && n < 500) v = v * .9f + n * .1f; }; mixv(stats.gpuMs, (f32)(t[3] - t[0]) * k); mixv(stats.shadowMs, (f32)(t[1] - t[0]) * k); mixv(stats.sceneMs, (f32)(t[2] - t[1]) * k); mixv(stats.postMs, (f32)(t[3] - t[2]) * k); }
     }
     vkResetDescriptorPool(dev_.dev, pool_[dev_.slot()], 0);
     int img = swap_.acquire(dev_, f.acquire);
-    if (img < 0) { dev_.submit(VK_NULL_HANDLE, VK_NULL_HANDLE); dev_.nextFrame(); return false; }
+    if (img < 0) { dev_.submit(VK_NULL_HANDLE, VK_NULL_HANDLE); dev_.nextFrame(); return swap_.late && !dev_.lost; }
     stepLoad(f.cmd); flushUploads(f.cmd);
     Image& out = swap_.image((u32)img);
     if (pack_) { if (pipesDirty_) buildPipelines(); fillFrame(sc, rw_, rh_); record(f.cmd, sc, ui, out, swap_.rot); }
@@ -602,7 +602,7 @@ bool Renderer::draw(const Scene& sc, const Draw2D& ui) {
 }
 
 bool Renderer::drawOffscreen(const Scene& sc, const Draw2D& ui, u32 w, u32 h, std::vector<u8>& rgba) {
-    if (outW_ != w || outH_ != h || !off_) { dev_.waitIdle(); dev_.destroyNow(off_); outW_ = w; outH_ = h; off_ = dev_.createImage({.w = w, .h = h, .fmt = outFmt_, .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT}); createTargets(w, h); }
+    if (outW_ != w || outH_ != h || !off_ || off_.w != w || off_.ht != h) { dev_.waitIdle(); dev_.destroyNow(off_); outW_ = w; outH_ = h; off_ = dev_.createImage({.w = w, .h = h, .fmt = outFmt_, .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT}); createTargets(w, h); }
     if (!pack_) return false;
     Frame& f = dev_.beginFrame();
     vkResetDescriptorPool(dev_.dev, pool_[dev_.slot()], 0);
