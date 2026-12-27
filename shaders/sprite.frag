@@ -11,11 +11,13 @@ void main() {
     float asz = float(F.cfg.y);
     vec4 a = textureLod(sampler2DArray(tAtlasA, sLin), vec3(t / asz, vT.z), lod);
     float hide = float((vI.y >> 16) & 255u) * (1. / 16.) * F.amb.w;
-    if (vP.z < hide) discard;
-    float cover = a.a, fade = float(vI.y >> 24) / 255.;
+    if (hide > 0. && vP.z < hide) discard;   // 隠れる高さが 0 のときは、原点より下にある画素 (前に出した足・髪) も描く
+    bool cut = (vI.w & 0x100000u) != 0u;        // 建てかけ・くずれ: 不透明度の欄を「残っている高さ」として使う
+    float cover = a.a, fade = cut ? 1. : float(vI.y >> 24) / 255.;
     if (fade < .99) { ivec2 px = ivec2(gl_FragCoord.xy); float d = float(((px.x ^ px.y) & 1) * 8 + (px.y & 1) * 4 + (((px.x ^ px.y) >> 1) & 1) * 2 + ((px.y >> 1) & 1)) / 16.; if (fade <= d + .03) discard; }
     if (feat(F_A2C)) { cover = sat((cover - .5) / max(fwidth(cover), .001) + .5); if (cover < .02) discard; } else if (cover < .5) discard;
     vec4 b = textureLod(sampler2DArray(tAtlasB, sLin), vec3(t / asz, vT.z), max(0., lod - (feat(F_HD) ? 1. : 0.)));
+    if (cut && b.b * 255. + (texelFetch(tNoise, ivec2(vT.xy) & 255, 0).r - .5) * 18. > float(vI.y >> 24)) discard;
     int ml = int(lod + .5); uint code = texelFetch(tAtlasC, ivec3(ivec2(vT.xy) >> ml, int(vT.z + .5)), ml).r;
     vec3 n; n.xy = b.xy * 2. - 1.; n.z = sqrt(max(0., 1. - dot(n.xy, n.xy))); if ((vI.w & 0x10000u) != 0u) n.x = -n.x;
     vec3 alb = a.rgb; float l = luma(alb), emis = 0.; vec3 ecol = vec3(0);

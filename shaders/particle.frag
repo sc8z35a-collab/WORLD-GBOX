@@ -9,7 +9,11 @@ void main() {
     float d = length(vQ), a = 1.; vec3 c = vC.rgb; float aa = 1.5 / max(vPx, 1.); float add = 0.;
     switch (vK.x) {
         case 0u: a = 1.; break;                                                        // ボクセル
-        case 1u: { vec2 q = floor(vQ * 5.) / 5. + .1; float n = texelFetch(tNoise, (ivec2(q * 9.) + ivec2(vK.y * 7u, vK.y * 3u)) & 255, 0).g; a = smoothstep(1., .25, length(q) + (n - .5) * .7); c *= .82 + .36 * n * (1. + q.y * .4); } break;  // 煙
+        case 1u: {                                                                      // 煙と雲。粒の目の細かさは大きさに合わせ、もくもくした形は乱れ模様で作る
+            float k = clamp(vPx * F.view.w * 7., 5., 40.); vec2 q = (floor(vQ * k) + .5) / k; float l = length(q);
+            ivec2 s = ivec2(q * (20. + k * 1.6)) + ivec2(vK.y * 7u, vK.y * 3u); float n = texelFetch(tNoise, s & 255, 0).b * .72 + texelFetch(tNoise, (s * 2 + 91) & 255, 0).g * .28;
+            a = smoothstep(1., .22, l + (n - .5) * 1.15) * smoothstep(1., .72, l); c *= .74 + .5 * n * (1. + q.y * .5);
+        } break;
         case 2u: a = sq2(sat(1. - d)); add = 1.; break;                                 // 光の粒
         case 3u: a = smoothstep(aa * 2., 0., abs(d - .86) - .06) * (1. - .0 * d); add = 1.; break;  // 輪
         case 4u: a = sat(1. - abs(vQ.x) * 1.2) * sat(1. - abs(vQ.y)); add = 1.; break;  // 筋

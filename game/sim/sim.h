@@ -359,6 +359,8 @@ public:
     ivec2 shoreNear(vec2 a, int r, bool landSide, int comp = -1);            // comp: つながった水域の番号
     void census(); std::vector<ivec2> sitesFor(int race, int n);
 
+    const std::vector<i32>& outside() const { return out_; } const std::vector<i32>& flames() const { return burning_; }   // 外にいる人の番号 / 燃えているタイル (負 = 建物 -1-番号)
+
     struct Perf { f32 people = 0, monthly = 0, animals = 0, city = 0, nation = 0, env = 0, path = 0, total = 0; int out = 0, paths = 0; u32 slain[art::BEASTS] = {}; } perf;
     Paths* paths = nullptr; bool regDirty = true;
 

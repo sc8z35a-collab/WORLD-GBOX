@@ -17,7 +17,7 @@ struct Inst {
     f32 depth = 0;  // 奥行きの微調整
 };
 static_assert(sizeof(Inst) == 32);
-constexpr u32 IF_FLIP = 1u << 16, IF_SWAY = 1u << 17, IF_ROT = 1u << 18, IF_GLOW = 1u << 19;
+constexpr u32 IF_FLIP = 1u << 16, IF_SWAY = 1u << 17, IF_ROT = 1u << 18, IF_GLOW = 1u << 19, IF_CUT = 1u << 20;   // CUT: 不透明度の欄を「残っている高さ 0..255」として使う (建てかけ・くずれ)
 constexpr u32 packFx(int snow, int burn, int flash, f32 scale, u32 seed) { return (u32)clamp(snow, 0, 15) | (u32)clamp(burn, 0, 15) << 4 | (u32)clamp(flash, 0, 15) << 8 | (u32)clamp((int)(scale * 64.f + .5f), 1, 255) << 12 | (seed & 4095u) << 20; }
 constexpr u32 packTeam(int team, int hide16, int fade = 255) { return (u32)(team & 2047) | (u32)clamp(hide16, 0, 255) << 16 | (u32)clamp(fade, 0, 255) << 24; }
 
