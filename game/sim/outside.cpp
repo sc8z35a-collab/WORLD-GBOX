@@ -67,6 +67,7 @@ bool Sim::go(int i, vec2 to, bool) {
 }
 void Sim::doPaths() {
     if (req_.empty()) return;
+    std::sort(req_.begin(), req_.end()); req_.erase(std::unique(req_.begin(), req_.end()), req_.end());   // 同じ人の道は 1 本だけ (2 つの担当が同時に書かないように)
     js->parallelFor((int)req_.size(), 4, [&](int a, int b, int lane) {
         std::vector<ivec2> rt;
         for (int k = a; k < b; k++) {
