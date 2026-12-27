@@ -29,35 +29,7 @@ struct Img {
     bool save(const char* f) const { return stbi_write_png(f, w, h, 4, p.data(), w * 4) != 0; }
 };
 
-// ゲーム内の昼の照明に近い見え方で合成する
-u32 lit(const SpriteImg& s, int x, int y, u32 bg, vec3 team, vec3 dye1, vec3 dye2, vec3 hairC, vec3 skinC) {
-    size_t k = (size_t)y * (size_t)s.w + (size_t)x;
-    u32 a = s.A[k], b = s.B[k];
-    f32 al = (f32)(a >> 24) / 255.f;
-    if (al <= 0) return bg;
-    vec3 c{srgbToLin((f32)(a & 255) / 255.f), srgbToLin((f32)((a >> 8) & 255) / 255.f), srgbToLin((f32)((a >> 16) & 255) / 255.f)};
-    vec3 n; n.x = (f32)(b & 255) / 127.5f - 1; n.y = (f32)((b >> 8) & 255) / 127.5f - 1; n.z = std::sqrt(tmax(0.f, 1 - n.x * n.x - n.y * n.y));
-    f32 sp = (f32)(b >> 24) / 255.f;
-    u8 code = s.C[k];
-    f32 l = c.x * .3f + c.y * .59f + c.z * .11f;
-    auto dye = [&](vec3 d, f32 k2) { c = lerp(c, d * (l * 1.9f), k2); };
-    if (code >= 1 && code <= 7) dye(dye1, (f32)code / 7.f);
-    else if (code >= 8 && code <= 15) dye(dye2, (f32)(code - 7) / 8.f);
-    else if (code >= 16 && code < 80) dye(team, (f32)(code - 16) / 63.f);
-    else if (code >= 96 && code < 104) dye(hairC, 1);
-    else if (code >= 104 && code < 112) dye(skinC, 1);
-    vec3 L = normalize(vec3{-.55f, -.55f, .85f});
-    f32 nl = tmax(0.f, dot(n, L));
-    vec3 li = vec3{1.62f, 1.52f, 1.34f} * nl + vec3{.38f, .46f, .60f} * (.55f + .45f * n.z);
-    if (code >= 128) li = li * .8f + ((code & 127) < 8 ? vec3{1.1f, 1.f, .9f} : vec3{.06f, .05f, .03f});
-    vec3 v = normalize(vec3{0, -1, 1}), hv = normalize(v + L);
-    f32 spec = std::pow(tmax(0.f, dot(n, hv)), 40.f) * sp * 1.2f;
-    c = c * li + vec3{1.f, .97f, .9f} * spec;
-    vec3 bgc{srgbToLin((f32)(bg & 255) / 255.f), srgbToLin((f32)((bg >> 8) & 255) / 255.f), srgbToLin((f32)((bg >> 16) & 255) / 255.f)};
-    c = lerp(bgc, c, al);
-    auto q = [](f32 q2) { q2 = q2 / (1 + q2 * .22f) * 1.1f; return (u32)clamp((int)(linToSrgb(sat(q2)) * 255.f + .5f), 0, 255); };
-    return q(c.x) | (q(c.y) << 8) | (q(c.z) << 16) | 0xff000000u;
-}
+constexpr auto lit = litPixel;
 
 int sheet(int argc, char** argv, JobSystem& js) {
     const char* out = argv[2];
@@ -159,6 +131,66 @@ int groundSheet(int argc, char** argv, JobSystem& js) {
     return 0;
 }
 
+int iconSheet(const char* out, int size, JobSystem& js) {
+    int n = iconCount(), cols = 24, rows = (n + cols - 1) / cols;
+    Img o; o.init(cols * (size + 4), rows * (size + 4), 0xff4a3c34u);
+    js.parallelFor(n, 1, [&](int s, int e, int) { std::vector<u32> im; for (int i = s; i < e; i++) { renderIconById(i, size, im); for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) { u32 c = im[(size_t)(y * size + x)]; f32 a = (f32)(c >> 24) / 255.f; auto ch = [&](int sh, u32 b) { return (u32)((f32)((c >> sh) & 255) * a + (f32)b * (1 - a)); }; o.put(i % cols * (size + 4) + 2 + x, i / cols * (size + 4) + 2 + y, ch(0, 0x34) | (ch(8, 0x3c) << 8) | (ch(16, 0x4a) << 16) | 0xff000000u); } } });
+    if (!o.save(out)) fatal("write %s", out);
+    logf("%d icons, %dx%d", n, o.w, o.h);
+    return 0;
+}
+
+// 体・髪・帽子・持ち物・背負い物を重ねた「完成した人」の一覧 (本体と同じ重ね順)
+int unitSheet(int argc, char** argv, JobSystem& js) {
+    using namespace art;
+    bool hd = argc > 4 && atoi(argv[4]);
+    int only = argc > 5 ? atoi(argv[5]) : -1, cols = argc > 6 ? atoi(argv[6]) : 24;
+    f32 Rmul = argc > 7 ? (f32)atof(argv[7]) : 0;
+    int ppt = hd ? 56 : 24, cw = ppt * 7 / 4, ch = ppt * 21 / 10, rowsN = (only >= 0 ? 1 : RACES) * 3;
+    Img o; o.init(cols * cw, rowsN * ch, 0xff5a9a72u);
+    auto R1 = [&](int id, SpriteImg& s) { thread_local Grid g; RenderOpts op = spriteOpts(id, hd); f32 R = spriteR(id, hd); if (Rmul > 0) { R = (f32)op.ppt * Rmul; op.bevel = Rmul < .8f; } buildSprite(g, id, R); render(g, op, s); };
+    js.parallelFor(cols * rowsN, 1, [&](int st, int e, int) {
+        for (int i = st; i < e; i++) {
+            int row = i / cols, col = i % cols, race = only >= 0 ? only : row / 3; Dir d = (Dir)(row % 3);
+            u32 h = hash32((u32)(col * 131 + race * 7177)); auto rnd = [&](int n) { h = hash32(h + 0x9e37u); return (int)(h % (u32)n); };
+            int sex = col & 1, of = 4 + (col * 5 + race * 3) % (OUTFITS - 4); if (col < 2) of = col; if (col == 2 || col == 3) of = col;
+            bool child = of < 2;
+            int hs = rnd(HAIR_BEARD), hatId = rnd(3) == 0 ? rnd(HATS) : -1, heldId = rnd(2) ? rnd(HELDS) : -1, backId = rnd(5) == 0 ? rnd(6) : -1;
+            Outfit oo = (Outfit)of;
+            if (oo == Outfit::King) hatId = sex ? (int)Hat::Tiara : (int)Hat::Crown;
+            if (oo == Outfit::Knight) { hatId = (int)Hat::PlumeHelm; heldId = (int)Held::Sword; backId = 0; }
+            if (oo == Outfit::Soldier) { hatId = (int)Hat::ArmyHelm; heldId = (int)Held::Rifle; }
+            if (oo == Outfit::Mage) { hatId = (int)Hat::WizardHat; heldId = (int)Held::Staff; }
+            if (oo == Outfit::Farmer) { hatId = (int)Hat::Straw; heldId = (int)Held::Hoe; }
+            int fr = col < cols / 2 ? 0 : 1 + rnd(4), pose = 0; if (rnd(6) == 0) { fr = 5 + rnd(2); pose = fr - 4; }
+            Pose p = poseOf(race, sex, child, (int)d, fr);
+            vec3 tm[8] = {{.05f, .16f, .55f}, {.05f, .35f, .10f}, {.55f, .22f, .03f}, {.50f, .03f, .03f}, {.02f, .40f, .36f}, {.50f, .08f, .30f}, {.05f, .30f, .60f}, {.30f, .10f, .55f}};
+            vec3 d1 = toLin(hsv(h01(hash32(h + 1)), .45f, .75f)), d2 = toLin(hsv(h01(hash32(h + 2)), .5f, .8f)), hc = toLin(hsv(.02f + h01(hash32(h + 3)) * .10f, .6f, .15f + .7f * h01(hash32(h + 4)))), sk = lerp(vec3{.86f, .58f, .42f}, vec3{.30f, .15f, .09f}, sq(h01(hash32(h + 5))));
+            if (race == 3) sk = lerp(vec3{.24f, .36f, .10f}, vec3{.40f, .30f, .12f}, h01(hash32(h + 6)));
+            if (race == 4) sk = lerp(vec3{.12f, .38f, .16f}, vec3{.42f, .34f, .08f}, h01(hash32(h + 6)));
+            if (race == 6) sk = lerp(vec3{.18f, .46f, .60f}, vec3{.36f, .56f, .62f}, h01(hash32(h + 6)));
+            if (race == 7) sk = lerp(vec3{.62f, .66f, .70f}, vec3{.60f, .42f, .22f}, h01(hash32(h + 6)));
+            auto blit = [&](int id, vec3 at) {
+                SpriteImg s; R1(id, s);
+                int X = col * cw + cw / 2 + (int)std::lround(at.x * (f32)ppt) + s.ox, Y = (row + 1) * ch - ppt / 5 - (int)std::lround((at.y + at.z) * (f32)ppt) - s.oy - s.h;
+                for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) { int px = X + x, py = Y + y; if (px < 0 || py < 0 || px >= o.w || py >= o.h) continue; o.put(px, py, lit(s, x, y, o.p[(size_t)py * (size_t)o.w + (size_t)px], tm[race], d1, d2, hc, sk)); }
+            };
+            bool N = d == Dir::N;
+            if (N && heldId >= 0) blit(sprHeld(heldId, (int)d, pose), p.handR);
+            if (!N && backId >= 0) blit(sprBack(backId, (int)d), p.chest);
+            blit(sprBody(race, sex, of, (int)d, fr), {});
+            blit(sprHair(race, hs, (int)d), p.head);
+            if (!sex && !child && rnd(3) == 0) blit(sprHair(race, HAIR_BEARD + rnd(4), (int)d), p.head);
+            if (hatId >= 0) blit(sprHat(race, hatId, (int)d), p.head);
+            if (N && backId >= 0) blit(sprBack(backId, (int)d), p.chest);
+            if (!N && heldId >= 0) blit(sprHeld(heldId, (int)d, pose), p.handR);
+        }
+    });
+    if (!o.save(argv[2])) fatal("write %s", argv[2]);
+    logf("%s %dx%d", argv[2], o.w, o.h);
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -167,6 +199,8 @@ int main(int argc, char** argv) {
     std::string cmd = argv[1];
     if (cmd == "sheet") return sheet(argc, argv, js);
     if (cmd == "ground") return groundSheet(argc, argv, js);
+    if (cmd == "unit") return unitSheet(argc, argv, js);
+    if (cmd == "iconsheet") return iconSheet(argv[2], argc > 3 ? atoi(argv[3]) : 72, js);
 #ifndef ARTGEN_STUB
     if (cmd == "pack") return packAtlas(argv[2], argc > 3 && atoi(argv[3]), js);
     if (cmd == "icons") return packIcons(argv[2], js);

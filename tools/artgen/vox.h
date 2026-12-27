@@ -33,6 +33,8 @@ struct Mat {
     f32 wear = 0;               // 角の擦れ・欠け
     f32 moss = 0;               // 苔
     f32 rust = 0;               // 錆
+    bool hole = false;          // 描かずに隠すだけの体 (髪や帽子を顔・肩で正しく切り抜く)
+    bool operator==(const Mat&) const = default;
 };
 GB_INLINE vec3 rgb(u32 hex) { return {(f32)((hex >> 16) & 255) / 255.f, (f32)((hex >> 8) & 255) / 255.f, (f32)(hex & 255) / 255.f}; }
 
@@ -127,6 +129,7 @@ struct RenderOpts {
     bool hd = false;       // 高解像度の素材模様を使う
     bool bevel = false;    // ボクセルの面取りを描く (1 ボクセル 2 画素以上のとき)
     bool ground = true;    // 地面からの照り返し・接地の陰
+    f32 rim = 0;           // 輪郭 1 画素を暗くする強さ (小さい人や動物を背景から浮き立たせる)
 };
 
 struct Shade { vec3 col; f32 height; f32 spec; };

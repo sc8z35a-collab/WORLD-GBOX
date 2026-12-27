@@ -76,8 +76,8 @@ int spritePpt(int sprite, bool hd) {
 f32 spriteR(int sprite, bool hd) {
     int p = spritePpt(sprite, hd);
     Key k = decode(sprite);
-    if (k.cat <= Cat::Wonder || k.cat == Cat::Vehicle || !hd) return (f32)p;  // 建物・乗り物は 1 画素 = 1 ボクセルまで細かく刻む
-    return (f32)p * .5f;                                                       // 生き物と自然物は 1 ボクセル = 2x2 画素で面取りまで描く
+    if (k.cat <= Cat::Wonder || k.cat >= Cat::Vehicle || !hd) return (f32)p;  // 建物・乗り物・生き物・人は 1 画素 = 1 ボクセルまで細かく刻む
+    return (f32)p * .5f;                                                                             // 自然物は 1 ボクセル = 2x2 画素で面取りまで描く
 }
 RenderOpts spriteOpts(int sprite, bool hd) {
     RenderOpts o;
@@ -86,8 +86,8 @@ RenderOpts spriteOpts(int sprite, bool hd) {
     o.bevel = spriteR(sprite, hd) < (f32)o.ppt * .8f;
     o.aoRays = hd ? 20 : 24;
     Key k = decode(sprite);
-    if (k.cat >= Cat::Body) { o.aoDist = .5f; o.aoMin = .46f; o.smoothN = .75f; }
-    if (k.cat == Cat::Beast) { o.aoDist = .9f; o.aoMin = .42f; o.smoothN = .75f; }
+    if (k.cat >= Cat::Body) { o.aoDist = .5f; o.aoMin = .46f; o.smoothN = .75f; o.rim = .34f; o.aoRays = 14; }
+    if (k.cat == Cat::Beast) { o.aoDist = .9f; o.aoMin = .42f; o.smoothN = .75f; o.rim = .30f; o.aoRays = 14; }
     if (k.cat >= Cat::Hair) o.ground = false;
     return o;
 }

@@ -14,6 +14,7 @@ void Grid::reset(f32 r, vec3 lo_, vec3 hi_, u32 seed_) {
     mode = Set;
 }
 M Grid::mat(const Mat& m) {
+    for (size_t i = 1; i < mats.size(); i++) if (mats[i] == m) return (M)i;   // 同じ素材は使い回す
     GB_CHECK(mats.size() < 255, "too many materials");
     mats.push_back(m);
     return (M)(mats.size() - 1);
@@ -411,7 +412,7 @@ void render(const Grid& g, const RenderOpts& o, SpriteImg& out) {
                     Hit h = primary(g, ac, fx, fy);
                     Sample& s = smp[(size_t)(j * ss + i)];
                     s.ok = false;
-                    if (h.ok) { s = shade(g, ac, o, dirs, h, (u32)(py * W + px) * 4u + (u32)(j * ss + i), ppt); cnt++; }
+                    if (h.ok && !g.mats[g.v[g.at(h.x, h.y, h.z)]].hole) { s = shade(g, ac, o, dirs, h, (u32)(py * W + px) * 4u + (u32)(j * ss + i), ppt); cnt++; }
                 }
             if (!cnt) continue;
             vec3 col{0, 0, 0}, n{0, 0, 0};
@@ -433,6 +434,21 @@ void render(const Grid& g, const RenderOpts& o, SpriteImg& out) {
             C[k] = (u8)bestCode;
             x0 = tmin(x0, px); x1 = tmax(x1, px); y0 = tmin(y0, py); y1 = tmax(y1, py);
         }
+    if (o.rim > 0) {
+        std::vector<u32> src = A;
+        auto op = [&](int x, int y) { return x >= 0 && y >= 0 && x < W && y < H && (src[(size_t)y * (size_t)W + (size_t)x] >> 24) > 127; };
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) if (op(x, y)) {
+                f32 k = 0;
+                if (!op(x - 1, y) || !op(x + 1, y)) k = .8f;
+                if (!op(x, y + 1)) k = 1.f;
+                if (!op(x, y - 1)) k = tmax(k, .35f);
+                size_t q = (size_t)y * (size_t)W + (size_t)x;
+                if (k <= 0 || C[q] >= art::CODE_EMIS) continue;
+                f32 m = 1 - o.rim * k; u32 v = src[q];
+                A[q] = (u32)((f32)(v & 255) * m) | ((u32)((f32)((v >> 8) & 255) * m) << 8) | ((u32)((f32)((v >> 16) & 255) * m) << 16) | (v & 0xff000000u);
+            }
+    }
     out.maxZ = maxZ;
     if (x1 < 0) { out.w = out.h = out.hw = out.hh = 1; out.A.assign(1, 0); out.B.assign(1, 0); out.C.assign(1, 0); out.H.assign(1, 0); return; }
     out.w = x1 - x0 + 1; out.h = y1 - y0 + 1;
@@ -453,7 +469,7 @@ void render(const Grid& g, const RenderOpts& o, SpriteImg& out) {
     for (int y = by0; y <= by1; y++)
         for (int x = bx0; x <= bx1; x++)
             for (int z = bz1; z >= bz0; z--)
-                if (g.v[g.at(x, y, z)]) {
+                if (u8 mv = g.v[g.at(x, y, z)]; mv && !g.mats[mv].hole) {
                     int qx = clamp((int)std::floor((g.lo.x + ((f32)x + .5f) / g.R) * HP) - hx0, 0, out.hw - 1), qy = clamp((int)std::floor((g.lo.y + ((f32)y + .5f) / g.R) * HP) - hy0, 0, out.hh - 1);
                     u8& q = out.H[(size_t)(out.hh - 1 - qy) * (size_t)out.hw + (size_t)qx];
                     q = tmax(q, (u8)clamp((int)((g.lo.z + (f32)(z + 1) / g.R) / maxZ * 255.f), 1, 255));

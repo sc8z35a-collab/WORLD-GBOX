@@ -255,14 +255,14 @@ static_assert(sizeof(AtlasHeader) == 64);
 struct BodyShape { f32 h, shoulder, hip, limb, head, headZ, bulk; };  // 身長, 肩幅/2, 腰幅/2, 手足の太さ, 頭の半径, 頭の縦比, 胴の厚み
 constexpr BodyShape bodyShape(int race, int sex, bool child) {
     constexpr BodyShape S[RACES] = {
-        {1.00f, .165f, .120f, .052f, .150f, 1.05f, .105f},  // Huma
-        {1.08f, .150f, .105f, .045f, .142f, 1.08f, .092f},  // Sylva
-        {.80f, .200f, .160f, .066f, .162f, 1.00f, .140f},   // Gard
-        {1.22f, .240f, .165f, .080f, .160f, 1.00f, .150f},  // Orga
-        {1.04f, .175f, .125f, .056f, .148f, .98f, .110f},   // Saura
-        {.96f, .155f, .118f, .050f, .154f, 1.02f, .100f},   // Feria
-        {1.02f, .155f, .112f, .048f, .146f, 1.08f, .096f},  // Nerea
-        {1.02f, .180f, .125f, .058f, .150f, .98f, .115f},   // Automa
+        {1.00f, .165f, .120f, .052f, .162f, .92f, .105f},  // Huma
+        {1.08f, .150f, .105f, .045f, .152f, .96f, .092f},  // Sylva
+        {.80f, .200f, .160f, .066f, .172f, .90f, .140f},   // Gard
+        {1.22f, .240f, .165f, .080f, .172f, .90f, .150f},  // Orga
+        {1.04f, .175f, .125f, .056f, .158f, .88f, .110f},   // Saura
+        {.96f, .155f, .118f, .050f, .166f, .90f, .100f},   // Feria
+        {1.02f, .155f, .112f, .048f, .156f, .95f, .096f},  // Nerea
+        {1.02f, .180f, .125f, .058f, .162f, .88f, .115f},   // Automa
     };
     BodyShape b = S[race];
     if (sex == 1) { b.h *= .95f; b.shoulder *= .86f; b.hip *= 1.06f; b.limb *= .90f; b.bulk *= .90f; }

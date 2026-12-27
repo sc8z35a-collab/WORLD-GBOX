@@ -73,6 +73,7 @@ struct vec3 {
     constexpr vec3() = default;
     constexpr vec3(f32 a, f32 b, f32 c) : x(a), y(b), z(c) {}
     constexpr explicit vec3(f32 a) : x(a), y(a), z(a) {}
+    constexpr bool operator==(const vec3&) const = default;
     constexpr vec3 operator+(vec3 o) const { return {x + o.x, y + o.y, z + o.z}; }
     constexpr vec3 operator-(vec3 o) const { return {x - o.x, y - o.y, z - o.z}; }
     constexpr vec3 operator*(vec3 o) const { return {x * o.x, y * o.y, z * o.z}; }

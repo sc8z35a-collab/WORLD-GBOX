@@ -66,5 +66,7 @@ const char* groundName(int gr);
 int iconCount();
 const char* iconName(int i);
 void renderIconById(int i, int size, std::vector<u32>& out);
+// 昼の照明で 1 画素を合成 (一覧の確認とアイコン用)
+u32 litPixel(const SpriteImg& s, int x, int y, u32 bg, vec3 team, vec3 dye1, vec3 dye2, vec3 hairC, vec3 skinC);
 
 }  // namespace gb::vox
