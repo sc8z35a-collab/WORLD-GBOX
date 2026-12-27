@@ -364,7 +364,7 @@ private:
     void shoot(int i, vec2 to, f32 z, f32 dmg); void updateShots(); void forge(int i); void towers();
     // 街 (city.cpp, build.cpp)
     void cityMonth(int c); void cityCensus(int c); void cityMake(int c); void cityStore(int c); void cityFlow(int c); void cityJobs(int c); void cityOrders(int c); void cityWorks(int c);
-    int houseStage(const City& c, int need) const; f32 facNeed(const City& c, int kind) const; int coresOf(int nation) const; f32 storeGoal(const City& c, int r) const;
+    int houseStage(const City& c, int need) const; f32 facNeed(const City& c, int kind) const; int coresOf(int nation) const; f32 storeGoal(const City& c, int r) const; f32 pileOf(const City& c, int r) const; f32 farmFeed(const Building& q, int lv) const;
     void cityPlan(int c); void cityScan(int c); void cityFields(int c); void cityLand(int c); void cityMood(int c); void cityTrade(int c); void citySettle(int c); void cityYear(int c); void cityHome(int c); void cityPlague(int c);
     bool findLot(int c, int cells, int& x, int& y, int kind); bool claim(int c, int zx, int zy); bool addField(int c); void layRoad(int c, int x, int y); u8 roadKind(const City& c) const;
     void prepareGround(int x, int y, int s); bool payFor(int c, const Cost& k); void startWork(int b, u8 work, int stage); int spareBeds(int c, int except) const; void moveOut(int b); int workers(const Building& b) const;

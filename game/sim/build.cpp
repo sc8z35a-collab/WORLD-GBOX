@@ -25,8 +25,8 @@ void Sim::shape(Building& b, int stage) const {
 std::string Sim::buildingName(const Building& b) const { return b.type == BT_HOUSE ? STAGE_DEF[b.stage].name : (b.type == BT_FAC ? FAC_DEF[b.kind].name[eraOf(b.stage)] : (b.type == BT_WONDER ? WONDER_DEF[b.kind].name : "")); }
 int Sim::workers(const Building& b) const { return b.type == BT_WONDER ? 16 : tmax(2, 1 + (int)b.floors + (b.type == BT_HOUSE ? STAGE_DEF[b.next ? b.next : b.stage].cap / 90 : 0)); }   // 工事に要る大工の数
 
-bool Sim::payFor(int ci, const Cost& k) {    // 材料がそろっていれば払う。足りなければ planA に物の番号を残す
-    City& c = C[(size_t)ci]; const f32 metal = c.res[R_IRON] + c.res[R_COPPER];
+bool Sim::payFor(int ci, const Cost& k0) {    // 材料がそろっていれば払う。足りなければ planA に物の番号を残す
+    City& c = C[(size_t)ci]; const f32 metal = c.res[R_IRON] + c.res[R_COPPER]; Cost k = k0; if (metal < k.metal && k.metal <= 60) { const f32 d = k.metal - metal; k.metal = metal; k.stone += d * 3; k.wood += d * 1.5f; }   // 少しの金具は、石と木の組み方で代える
     const int no = c.res[R_WOOD] < k.wood ? R_WOOD : (c.res[R_STONE] < k.stone ? R_STONE : (metal < k.metal ? R_IRON : (c.res[R_GOODS] < k.goods ? R_GOODS : (c.res[R_PARTS] < k.parts ? R_PARTS : (c.res[R_MYTHRIL] < k.rare ? R_MYTHRIL : -1)))));
     if (no >= 0) { c.planA = no; return false; }
     c.res[R_WOOD] -= k.wood; c.res[R_STONE] -= k.stone; const f32 cu = tmin(c.res[R_COPPER], k.metal * .35f), fe = tmin(c.res[R_IRON], k.metal - cu); c.res[R_IRON] -= fe; c.res[R_COPPER] -= k.metal - fe; c.res[R_GOODS] -= k.goods; c.res[R_PARTS] -= k.parts; c.res[R_MYTHRIL] -= k.rare;

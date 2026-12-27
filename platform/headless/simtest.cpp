@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
         for (i64 k = cut; k < n; k++) { a.step(); c.step(); if (k % 500 == 0 && a.hash() != c.hash()) { std::printf("differs at tick %lld (+%lld)\n", (long long)a.tick, (long long)(k - cut)); return 1; } }
         std::printf("continue   hash %016llx  %016llx  %s\n", (unsigned long long)a.hash(), (unsigned long long)c.hash(), a.hash() == c.hash() ? "OK" : "DIFFERENT"); return a.hash() == c.hash() ? 0 : 1;
     }
-    Sim s; const f64 t0 = nowSec(); make(s); std::printf("create %.2fs  pop %d beasts %d nations %zu cities %zu buildings %zu\n", nowSec() - t0, s.pop, s.beasts, s.N.size(), s.C.size(), s.B.size());
+    Sim s; const f64 t0 = nowSec(); if (o.count("load")) { std::ifstream f(o["load"], std::ios::binary); std::stringstream q; q << f.rdbuf(); const std::string z = q.str(); std::vector<u8> v(z.begin(), z.end()); ByteReader r(v); if (!s.load(r, js)) { std::printf("読めません\n"); return 1; } } else make(s); std::printf("create %.2fs  pop %d beasts %d nations %zu cities %zu buildings %zu\n", nowSec() - t0, s.pop, s.beasts, s.N.size(), s.C.size(), s.B.size());
     const i64 years = (i64)num("years", 20), every = (i64)num("every", 10); f64 t1 = nowSec(), worst = 0; size_t seen = 0, gseen = 0; const int verb = (int)num("log", 0);
     std::printf(" year   pop  out beast city nat house  birth death lv12  food  joy fed  war army plot  ms/tick (env ppl mon ani cit nat pth)  max ms\n");
     for (i64 y = 0; y < years; y++) {
@@ -55,8 +55,14 @@ int main(int argc, char** argv) {
             std::printf("        子ども%d 高齢%d | 子をうめる年の女性%d うち既婚%d (家なし%d 街の寝床不足%d 産後%d) | 年を過ぎた女性%d 平均の子%.1f\n", kid, old, fw, mw, noHome, tight, soon, nDone, kidsDone / (f32)tmax(1, nDone));
             for (int r = 0; r < RACE_N; r++) { int n = 0; for (auto& q : s.P) n += q.alive() && q.race == r; std::printf(" %s%d", raceDef(r).name, n); } std::printf("\n");
         }
+        if (num("cities", 0) != 0) for (size_t ci = 0; ci < s.C.size(); ci++) {   // 街ごとの台所
+            const City& c = s.C[ci]; if (!c.alive) continue; f32 cap = 0, feed = 0; int farms = 0, st[STAGES + 1] = {}; for (int q : c.bld) { const Building& b = s.B[(size_t)q]; if (b.type == BT_FAC && b.kind == F_STORE && b.store >= 0) cap += (f32)s.S[(size_t)b.store].cap; if (b.type == BT_FAC && b.kind == F_FARM && b.done) { feed += (f32)FARM_FEED[b.stage]; farms++; } if (b.type == BT_HOUSE) st[b.stage]++; }
+            std::printf("  %s(%s) Lv%d 人%d 大人%d 手すき%d 寝床%d | 食%.0f=%.1fか月 倉庫%.0f 食べた%.2f 量%.1f | 畑%d軒で%.0f人分 土%zu/%d 農%d/%d 採%d/%d 猟%d/%d 漁%d/%d | 電%.2f 水%.2f 道具%.0f 木%.0f 石%.0f 鉄%.0f 金%.0f | 兵%d 楽%.0f 忠%.0f 病%d 領%zu 飢%d", c.name.c_str(), c.nation >= 0 ? s.N[(size_t)c.nation].name.c_str() : "-", c.level, c.pop, c.adults, c.jobless, c.beds, c.food(), c.foodMonths, cap, c.fed, c.eat, farms, feed, c.soil.size(), farms * 32, c.jobs[(int)Job::Farmer], c.want[(int)Job::Farmer], c.jobs[(int)Job::Gatherer], c.want[(int)Job::Gatherer], c.jobs[(int)Job::Hunter], c.want[(int)Job::Hunter], c.jobs[(int)Job::Fisher], c.want[(int)Job::Fisher], c.flowOk[FL_ELEC], c.flowOk[FL_WATER], c.res[R_TOOLS], c.res[R_WOOD], c.res[R_STONE], c.res[R_IRON], c.gold, c.soldiers, c.joy, c.loyalty, c.sick, c.land.size(), c.famine);
+            std::printf(" 家:"); for (int k = 0; k <= STAGES; k++) if (st[k]) std::printf(" %d段x%d", k, st[k]); std::printf("\n");
+        }
         if (num("lv", 0) != 0) { std::printf("        Lv人口:"); for (int k = 1; k <= MAX_LEVEL; k++) if (lv[k]) std::printf(" %d:%d", k, lv[k]); std::printf("\n"); } std::fflush(stdout);
     }
+    if (o.count("save")) { while (!s.safePoint()) s.step(); ByteWriter w; s.save(w); std::ofstream(o["save"], std::ios::binary).write((const char*)w.buf.data(), (std::streamsize)w.buf.size()); std::printf("保存 %zu バイト\n", w.buf.size()); }
     // Lv と段階に、世界で初めて届いた年
     std::printf("初めて届いた年:"); int top = 1; for (auto& r : s.log.rec) { if (r.kind == LK_NLEVEL && r.v > top) { top = r.v; std::printf(" Lv%d:%d", r.v, r.month / YM); } } std::printf("\n");
     { int step[STAGES + 1] = {}, tier = 0; for (auto& r : s.log.rec) { if (r.kind == LK_STEP && r.v <= STAGES && !step[r.v]) { step[r.v] = 1; std::printf(" %s:%d", STAGE_DEF[r.v].name, r.month / YM); } if (r.kind == LK_TIER) tier++; } std::printf("  段 %d\n", tier); }

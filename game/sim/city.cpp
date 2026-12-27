@@ -69,17 +69,24 @@ void Sim::cityCensus(int ci) {
 }
 
 // ------------------------------------------------------------ 作る・食べる・使う
+f32 Sim::pileOf(const City& c, int r) const {   // 工事のために外へ積んでおける材料。古い倉庫しかない街でも、次の建物を建てられるように
+    if (r != R_WOOD && r != R_STONE && r != R_IRON && r != R_COPPER && r != R_GOODS && r != R_PARTS && r != R_MYTHRIL) return 0; const int s = buildStage(c); const Cost k = buildCost(s, facPeople(BT_FAC, F_HALL, s));
+    const f32 v = r == R_WOOD ? k.wood : (r == R_STONE ? k.stone : (r == R_IRON ? k.metal : (r == R_COPPER ? k.metal * .4f : (r == R_GOODS ? k.goods : (r == R_PARTS ? k.parts : k.rare))))); return v * (1.3f + (f32)c.pop * .0015f);
+}
+f32 Sim::farmFeed(const Building& q, int lv) const {   // 農場 1 軒が養う人数。街の知恵が進むと、古い農場でも少し多く取れる
+    const f32 a = (f32)FARM_FEED[q.stage]; return q.lv() >= 9 || lv >= 9 ? a : tmax(a, (a + (f32)FARM_FEED[STAGE0[lv]]) * .5f);
+}
 f32 Sim::storeGoal(const City& c, int r) const {   // ふだん集めておく量。Lv5 までは上限まで、Lv6 からは 6 割
     f32 cap = 30; for (int b : c.bld) if (B[(size_t)b].type == BT_FAC && B[(size_t)b].kind == F_STORE && B[(size_t)b].store >= 0) cap += (f32)S[(size_t)B[(size_t)b].store].cap;
     const int lv = c.level; const f32 months = (f32)STORE_CAP[lv] / (f32)STORE_FOLK[lv]; cap = tmin(cap, tmax(30.f, (f32)c.pop * months)); const bool worry = c.siegeBy >= 0 || (c.nation >= 0 && N[(size_t)c.nation].threat > 1.2f); if (lv >= 6 && !worry) cap *= .6f;
-    return r < FOODS ? cap : cap * RES_SHARE[lv >= 6][r];
+    return r < FOODS ? cap : tmax(cap * RES_SHARE[lv >= 6][r], pileOf(c, r));
 }
 
 void Sim::cityMake(int ci) {
     City& c = C[(size_t)ci]; Nation& n = N[(size_t)c.nation]; const int lv = c.level, m = moy(); const f32 mech = MECH[lv], pop0 = (f32)tmax(1, c.pop), short_ = rule(RU_SHORT) == 2 ? 0.f : (rule(RU_SHORT) == 1 ? .5f : 1.f), elec = lv >= 6 ? 1.f - .5f * short_ * (1.f - c.flowOk[FL_ELEC]) : 1.f;
     std::fill(std::begin(c.made), std::end(c.made), 0.f); auto put = [&](int r, f32 v) { c.res[r] += v; c.made[r] += v; }; auto pw = [&](Job j) { return c.pow[(int)j]; }; const bool fixed = ruleW[RU_SEASON] != 0; const int ss = season();
     // 畑と農園
-    f32 feed = 0, lite = 0; int farms = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type != BT_FAC || q.kind != F_FARM || !q.done) continue; farms++; const f32 f = (f32)FARM_FEED[q.stage] * (.5f + .5f * (f32)q.hp / (f32)q.hpMax); if (q.lv() >= 9) lite += f; else feed += f; }
+    f32 feed = 0, lite = 0; int farms = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type != BT_FAC || q.kind != F_FARM || !q.done) continue; farms++; const f32 f = farmFeed(q, lv) * (.5f + .5f * (f32)q.hp / (f32)q.hpMax); if (q.lv() >= 9) lite += f; else feed += f; }
     if (farms) {
         const f32 staff = clamp(pw(Job::Farmer) / (6.f * (f32)farms), 0.f, 1.15f), good = AGE_DEF[(int)age].farm * (1.f + .12f * n.fx[FX_FARM]) * (1.f + tmin(2.f, n.wfx[WX_FOOD] * .1f)); const f32 soil = clamp((f32)c.soil.size() / (32.f * (f32)farms), .15f, 1.f);
         const f32 share = fixed ? (ss == 3 ? .02f : (ss == 2 ? .1f : .085f)) : HARVEST[m]; put(R_GRAIN, (feed * 12.f * share * soil * good + lite * tmax(.8f, good) * elec) * staff);
@@ -94,7 +101,7 @@ void Sim::cityMake(int ci) {
     // 木と石と鉱石。掘りつくしても、Lv6 の深い鉱山、Lv9 の自動の鉱山、Lv11 の地底が助ける
     if (pw(Job::Lumber) > 0) put(R_WOOD, pw(Job::Lumber) * 4.2f * mech * (1.f + .5f * n.fx[FX_WOOD]) * clamp((f32)c.trees.size() / tmax(1.f, (f32)c.jobs[(int)Job::Lumber] * 4.f), lv >= 7 ? .8f : .25f, 1.f) * elec);
     if (pw(Job::Miner) > 0) {
-        static const u8 RR[8] = {R_STONE, R_COPPER, R_IRON, R_COAL, R_GOLD, R_GEM, R_MYTHRIL, R_URANIUM}; constexpr f32 BASE[8] = {.6f, .10f, .10f, .10f, .02f, .02f, .02f, .02f}, HARDK[8] = {1, .8f, .75f, 1.1f, .12f, .10f, .09f, .09f}; constexpr u8 FROM[8] = {1, 2, 3, 3, 2, 3, 8, 8};
+        static const u8 RR[8] = {R_STONE, R_COPPER, R_IRON, R_COAL, R_GOLD, R_GEM, R_MYTHRIL, R_URANIUM}; constexpr f32 BASE[8] = {.6f, .18f, .25f, .25f, .02f, .02f, .02f, .02f}, HARDK[8] = {1, .8f, .75f, 1.1f, .12f, .10f, .09f, .09f}; constexpr u8 FROM[8] = {1, 2, 3, 3, 2, 3, 8, 8};
         const f32 deep = c.fac[F_MINE] ? (lv >= 11 ? 1.f : (lv >= 9 ? .8f : (lv >= 6 ? .55f : .15f))) : 0.f; f32 wt[8], sum = 0;
         for (int k = 0; k < 8; k++) { const f32 have = c.oreN[k] ? tmin(1.f, .5f + (f32)c.oreN[k] * .05f) : 0.f, goal = tmax(1.f, storeGoal(c, RR[k])); wt[k] = lv < FROM[k] ? 0.f : tmax(have, tmax(BASE[k], deep)) * (.08f + tmax(0.f, 1.15f - c.res[RR[k]] / goal)) * (k == 0 ? 1.2f : (k == 2 || k == 3 ? 1.f : .5f)); sum += wt[k]; }
         const f32 tot = pw(Job::Miner) * 3.6f * mech * (1.f + .5f * n.fx[FX_MINE]) * elec * (rule(RU_RES) == 0 ? .7f : 1.f) * (1.f + tmin(1.5f, n.wfx[WX_RES] * .1f)); if (sum > 0) for (int k = 0; k < 8; k++) if (wt[k] > 0) { const f32 rich = c.oreN[k] ? 1.f : tmax(BASE[k], deep); put(RR[k], tot * wt[k] / sum * HARDK[k] * (k == 0 ? tmax(rich, .7f) : rich)); }
@@ -111,7 +118,7 @@ void Sim::cityMake(int ci) {
         else if (rule(RU_ARMY, c.nation, c.race) != 2 && c.automa[7] < c.pop / 1500 && c.res[R_PARTS] > 60) { c.automa[7]++; c.res[R_PARTS] -= 60; }
     }
     // 暮らしで使う
-    const f32* use = useOf(lv); for (int r = FOODS; r < RES; r++) if (use[r] > 0) { const f32 v = tmin(c.res[r], use[r] * pop0); c.res[r] -= v; c.used[r] += v; }
+    const f32* use = useOf(lv); for (int r = FOODS; r < RES; r++) if (use[r] > 0) { const f32 v = tmin(c.res[r] * .5f, use[r] * pop0); c.res[r] -= v; c.used[r] += v; }   // 少ないときは節約し、使い切らない
     const f32 inc = pw(Job::Merchant) * 2.2f * (.6f + .12f * mech) * GOV_DEF[(int)n.gov].trade * n.fxOf(FX_TRADE) + pop0 * .02f * (f32)lv + pw(Job::Clerk) * .5f * (f32)lv; c.gold += inc;
     // 食べる。次の収穫までもたないと分かったら、食べる量を 7 割にする
     int eaters = 0; for (int i : c.folk) if (P[(size_t)i].race != (u8)Race::Automa) eaters++;
@@ -127,9 +134,9 @@ void Sim::cityStore(int ci) {                 // 傷む分を引き、入りき�
     City& c = C[(size_t)ci]; f32 cap = 0; std::vector<i32> st; for (int b : c.bld) if (B[(size_t)b].store >= 0 && B[(size_t)b].kind == F_STORE) { st.push_back(B[(size_t)b].store); cap += (f32)S[(size_t)st.back()].cap; }
     const f32 rot = 1.f - STORE_ROT[c.level] * (c.level >= 7 && c.flowOk[FL_ELEC] < .5f ? 3.f : 1.f), base = 30.f + (f32)c.pop * .3f; for (int r = 0; r < FOODS; r++) c.res[r] *= rot;
     const f32 fd = c.food(), fc = cap + base; if (fd > fc) for (int r = 0; r < FOODS; r++) c.res[r] *= fc / fd;
-    for (int r = FOODS; r < RES; r++) c.res[r] = clamp(c.res[r], 0.f, (cap + base) * RES_SHARE[c.level >= 6][r] + 2.f);
+    for (int r = FOODS; r < RES; r++) c.res[r] = clamp(c.res[r], 0.f, tmax((cap + base) * RES_SHARE[c.level >= 6][r], pileOf(c, r) * 1.3f) + 2.f);
     if (st.empty()) return;
-    const f32 in = cap / (cap + base); for (int s : st) { Store& q = S[(size_t)s]; const f32 k = in * (f32)q.cap / cap; for (int r = 0; r < RES; r++) q.amt[r] = (u32)(c.res[r] * k); }
+    const f32 in = cap / (cap + base); for (int s : st) { Store& q = S[(size_t)s]; const f32 k = in * (f32)q.cap / cap; for (int r = 0; r < RES; r++) q.amt[r] = (u32)tmin(c.res[r] * k, (f32)q.cap * (r < FOODS ? 1.f : RES_SHARE[c.level >= 6][r])); }
 }
 
 void Sim::cityFlow(int ci) {                  // 水・電気・ガス: 作る → 使う → 余りをためる。足りなければ、たくわえから出す
@@ -162,15 +169,18 @@ void Sim::cityJobs(int ci) {
     auto want = [&](Job j, f32 v) { int k = clamp((int)(v + .5f), 0, left); c.want[(int)j] += k; left -= k; }; auto seats = [&](Fac f) { return (f32)(c.fac[f] * FAC_DEF[f].jobs); }; auto lack = [&](int r) { return clamp(1.25f - c.res[r] / tmax(1.f, storeGoal(c, r)), .08f, 1.25f); };
     want(Job::Clerk, tmin(1.f + P0 / 160.f, seats(F_HALL) + seats(F_BANK) + P0 / 400.f));
     if (rule(RU_BUILD, c.nation, c.race) != 2) { int bw = 0; for (int b : c.bld) if (B[(size_t)b].work) bw += workers(B[(size_t)b]); want(Job::Builder, tmin(A0 * (lv >= 6 ? .14f : .20f), 1.f + (f32)bw)); }
+    // 木と石: 食べ物が苦しいときも、少しは集め続ける。止めると畑も倉庫も新しくできない
+    const f32 woodN = (P0 * useOf(lv)[R_WOOD] + storeGoal(c, R_WOOD) * .10f) * lack(R_WOOD) * 1.15f / (4.2f * mech) + .5f; f32 mineN = 0; { f32 u = 0, l = 0; int k = 0; for (int r : {R_STONE, R_COPPER, R_IRON, R_COAL}) { if (lv < 3 && r != R_STONE) continue; u += P0 * useOf(lv)[r]; l += lack(r) * (storeGoal(c, r) * .10f + P0 * useOf(lv)[r]); k++; } if (k) mineN = tmin(A0 * .16f, (l + u * .2f) / (3.2f * mech) + .5f); }
+    const f32 wood0 = tmin(woodN, A0 * .08f), mine0 = tmin(mineN, A0 * (lv >= 3 ? .09f : .04f)); want(Job::Lumber, wood0); want(Job::Miner, mine0);
     // 食べ物: 足りない分から順に人を送る
     const f32 full = storeGoal(c, 0), rich = c.food() / tmax(1.f, full); f32 foodN = P0 * (rich < .3f ? 1.45f : (rich < .7f ? 1.2f : (rich < 1.f ? 1.03f : .75f)));
-    f32 farmIn = 0; int farms = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type == BT_FAC && q.kind == F_FARM && q.done) { farmIn += (f32)FARM_FEED[q.stage]; farms++; } } if (farms) { const f32 k = tmin(1.f, foodN * .95f / farmIn); want(Job::Farmer, 6.f * (f32)farms * tmax(k, .35f)); foodN -= farmIn * tmax(k, .35f) * .92f; }
+    f32 farmIn = 0; int farms = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type == BT_FAC && q.kind == F_FARM && q.done) { farmIn += farmFeed(q, lv); farms++; } } if (farms) { const f32 k = tmin(1.f, foodN * .95f / farmIn); want(Job::Farmer, 6.f * (f32)farms * tmax(k, .35f)); foodN -= farmIn * tmax(k, .35f) * .92f; }
     if (foodN > 0) {
         const f32 fish = c.shore.empty() ? 0.f : tmin(foodN * .55f / (3.4f * tmin(4.f, .8f + .2f * mech)), 2.f + seats(F_DOCK) * 1.6f + (f32)c.shore.size() * .15f); want(Job::Fisher, fish); foodN -= fish * 3.4f * tmin(4.f, .8f + .2f * mech);
         const f32 hunt = lv <= 5 ? tmin(tmax(0.f, foodN) * .4f / 3.3f, 1.f + (f32)c.game * .5f) : 0.f; want(Job::Hunter, hunt); foodN -= hunt * 3.f; if (foodN > 0) want(Job::Gatherer, tmin(foodN / 3.f, (f32)c.bush.size() * .5f + (f32)c.trees.size() * .03f + 4.f));
     }
     const bool danger = c.siegeBy >= 0 || n.threat > 1.2f; const int army = rule(RU_ARMY, c.nation, c.race);
-    want(Job::Lumber, (P0 * useOf(lv)[R_WOOD] + storeGoal(c, R_WOOD) * .10f) * lack(R_WOOD) * 1.15f / (4.2f * mech) + .5f); { f32 u = 0, l = 0; int k = 0; for (int r : {R_STONE, R_COPPER, R_IRON, R_COAL}) { if (lv < 3 && r != R_STONE) continue; u += P0 * useOf(lv)[r]; l += lack(r) * (storeGoal(c, r) * .10f + P0 * useOf(lv)[r]); k++; } if (k) want(Job::Miner, tmin(A0 * .16f, (l + u * .2f) / (3.2f * mech) + .5f)); }
+    want(Job::Lumber, woodN - wood0); want(Job::Miner, mineN - mine0);
     if (army != 2) want(Job::Soldier, A0 * n.draft * st.army * GOV_DEF[(int)n.gov].army * (army == 1 ? .4f : 1.f) * (danger ? 1.6f : 1.f)); want(Job::Guard, A0 * .015f + (f32)c.fac[F_TOWER] * .8f);
     want(Job::Scholar, tmin(seats(F_SCHOOL) + 1.f, A0 * .12f * st.lore)); if (rule(RU_FAITH) == 0) want(Job::Priest, tmin(seats(F_TEMPLE), A0 * .04f * st.faith)); want(Job::Doctor, tmin(seats(F_CLINIC), A0 * .04f + (f32)c.sick * .15f)); want(Job::Merchant, tmin(seats(F_MARKET) + seats(F_STATION), A0 * .09f * st.econ)); want(Job::Artist, tmin(seats(F_TAVERN), A0 * .04f)); want(Job::Engineer, tmin(seats(F_POWER) + (lv >= 8 ? P0 * .02f : 0.f), A0 * .10f));
     if (c.fac[F_WORKSHOP]) { want(Job::Smith, tmin(seats(F_WORKSHOP) * .3f, 1.f + (f32)c.soldiers * .05f + P0 * .004f)); want(Job::Crafter, tmin(seats(F_WORKSHOP) * (lv >= 6 ? 2.5f : 1.f), P0 * (useOf(lv)[R_GOODS] + .03f) * lack(R_GOODS) / (2.f * mech) + 1.f)); }
@@ -222,7 +232,7 @@ f32 Sim::facNeed(const City& c, int k) const {   // その施設が何軒いる�
     switch (k) {
         case F_HALL: return 1; case F_STORE: case F_WATER: return P0 < 8 ? 0.f : tmax(P0 > 120 ? two : 1.f, std::ceil(P0 / (f32)STORE_FOLK[lv])); case F_BATTERY: return st < 10 || P0 < 60 ? 0.f : tmax(P0 > 400 ? two : 1.f, std::ceil(P0 / (f32)STORE_FOLK[lv]));
         case F_GAS: return P0 < 60 ? 0.f : tmax(1.f, std::ceil(tmax(P0 / (f32)STORE_FOLK[lv], P0 * 4.f / tmax(1.f, GAS_OUT[lv])))); case F_POWER: return P0 < 60 ? 0.f : tmax(1.f, std::ceil(tmax(c.flowOut[FL_ELEC], P0 * elecUse(st)) * 1.25f / tmax(1.f, POWER_OUT[lv])));
-        case F_FARM: { const f32 self = lv <= 2 ? .75f : (lv <= 5 ? 1.05f : 1.2f); return P0 < 12 ? 0.f : std::ceil(P0 * self / (f32)FARM_FEED[st]); }
+        case F_FARM: { if (P0 < 12) return 0; const f32 self = lv <= 2 ? .75f : (lv <= 5 ? 1.10f : 1.25f); f32 own = 0; int n = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type != BT_FAC || q.kind != F_FARM) continue; own += farmFeed(q, lv); n++; } return P0 * self <= own ? (f32)n : (f32)n + std::ceil((P0 * self - own) / (f32)FARM_FEED[st]); }   // 今ある畑で足りない分だけふやす
         case F_DOCK: return c.shore.size() < 6 ? 0.f : tmin((f32)d.maxN, std::ceil(P0 / 260.f)); case F_TEMPLE: if (rule(RU_FAITH) != 0) return 0; break; case F_BARRACKS: if (rule(RU_ARMY, c.nation, c.race) == 2) return 0; break; default: break;
     }
     if (!d.popPer) return 0; return P0 < (f32)d.popPer * .22f ? 0.f : tmin((f32)d.maxN, std::ceil(P0 / (f32)d.popPer - .2f));
@@ -254,17 +264,19 @@ void Sim::cityPlan(int ci) {
         if (s > hs) { hs = s; hit = b; hw = wk; hto = nx; }
     }
     if (hit >= 0) { const Cost k = buildCost(hto, STAGE_DEF[hto].cap); v.push_back({34.f + hs * .5f, BT_HOUSE, 0, (u8)hto, hit, hw, hw == WK_REBUILD ? k * .8f : (hw == WK_FLOOR ? k * .22f : k * .12f)}); }
-    int fu = -1; f32 fs = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type != BT_FAC || !q.done || q.work || q.burning || eraOf(q.stage) >= era) continue; const bool store = q.store >= 0 || q.kind == F_POWER || q.kind == F_FARM || q.kind == F_HALL; const f32 s = 26.f + (f32)(era - eraOf(q.stage)) * 7.f + W0[q.kind] * .15f + (store ? 14.f : 0.f) + h01(hash32(q.uid)) * 6.f; if (s > fs) { fs = s; fu = b; } }
+    int fu = -1; f32 fs = 0; for (int b : c.bld) { const Building& q = B[(size_t)b]; if (q.type != BT_FAC || !q.done || q.work || q.burning || eraOf(q.stage) >= era) continue; const bool store = q.store >= 0 || q.kind == F_POWER || q.kind == F_FARM || q.kind == F_HALL; const f32 s = 26.f + (f32)(era - eraOf(q.stage)) * 7.f + W0[q.kind] * .15f + (store ? 14.f : 0.f) + ((q.kind == F_FARM || q.kind == F_STORE) && c.foodMonths < 3 ? 26.f : 0.f) + h01(hash32(q.uid)) * 6.f; if (s > fs) { fs = s; fu = b; } }
     if (fu >= 0) { const Building& q = B[(size_t)fu]; v.push_back({fs, BT_FAC, q.kind, (u8)bs, fu, WK_REBUILD, buildCost(bs, facPeople(BT_FAC, q.kind, bs)) * .7f}); }
     // 世界遺産: 世界に 1 つずつ
     if (c.pop >= 110 && c.level >= 3 && month() % 6 == ci % 6 && c.wealth > .4f) { bool has[art::WONDERS] = {}, mine = false; for (auto& q : C) if (q.alive) for (int b : q.bld) if (B[(size_t)b].type == BT_WONDER) { has[B[(size_t)b].kind] = true; if (B[(size_t)b].city == ci) mine = true; } if (!mine || c.pop > 1200) for (int k = 0; k < art::WONDERS; k++) if (!has[k] && c.level >= WONDER_DEF[k].minLv) { v.push_back({30.f + tmin(10.f, c.wealth) + (n.rank >= Rank::Great ? 12.f : 0.f), BT_WONDER, (u8)k, (u8)bs, -1, WK_NEW, buildCost(bs, facPeople(BT_WONDER, k, bs))}); break; } }
     if (v.empty()) { if (sites) { c.plan = PL_WORK; c.planA = sites; } return; } std::stable_sort(v.begin(), v.end(), [](const Pj& a, const Pj& b) { return a.s > b.s; });
-    int starts = 0; const int maxStart = 1 + c.pop / 600;
+    int starts = 0, wait = -1; const int maxStart = 1 + c.pop / 600; auto takes = [&](const Cost& k) { return wait == R_WOOD ? k.wood : (wait == R_STONE ? k.stone : (wait == R_IRON ? k.metal : (wait == R_GOODS ? k.goods : (wait == R_PARTS ? k.parts : (wait == R_MYTHRIL ? k.rare : 0.f))))); };
     for (size_t k = 0; k < v.size() && k < 7 && starts < maxStart; k++) {
-        Pj j = v[k]; if (!payFor(ci, j.k)) {
+        Pj j = v[k]; if (wait >= 0 && takes(j.k) > c.res[wait] * .25f && !(j.type == BT_HOUSE && j.up < 0 && c.homeless > c.pop / 6)) continue;   // 大事な工事のためにためている材料は、少ししか使わない
+        if (!payFor(ci, j.k)) {
+            if (k == 0 && j.s > 60) wait = c.planA & 255;
             if (!starts && c.plan != PL_LACK) { c.plan = PL_LACK; c.planA = c.planA | (j.type << 8) | (j.kind << 12) | (j.stage << 20); }
             if (j.type == BT_HOUSE && j.up < 0 && !j.kind && j.stage > 1) { int s = j.stage; const int res = c.planA; while (s > 1 && s > j.stage - 5 && !payFor(ci, buildCost(s, STAGE_DEF[s].cap))) s--; int x, y; if (s < j.stage && s >= 1 && findLot(ci, 1, x, y, -1)) { addBuilding(ci, BT_HOUSE, 0, (u8)s, x, y, false); starts++; c.plan = PL_HOUSE; c.planA = s; } else c.planA = res; }   // 材料が足りなければ、少し前の形の家にする
-            if (k == 0 && j.s > 70) break; continue;
+            continue;
         }
         if (j.up >= 0) { Building& q = B[(size_t)j.up]; if (q.type == BT_HOUSE) { if (j.work == WK_RENEW) c.quotaR -= 1; else c.quota12 -= 1; if (j.work == WK_REBUILD && q.cap >= 120) moveOut(j.up); } q.left[0] = (u16)tmin(65535.f, j.k.wood); q.left[1] = (u16)tmin(65535.f, j.k.stone); q.left[2] = (u16)tmin(65535.f, j.k.metal); if (q.type == BT_FAC && j.work == WK_REBUILD) { startWork(j.up, WK_RENEW, j.stage); q.work = WK_FLOOR; q.need = (u16)tmax(16.f, (f32)STAGE_DEF[j.stage].months * 8.f); q.next = j.stage; q.work = WK_RENEW; } else startWork(j.up, j.work, j.stage); starts++; if (!k) { c.plan = j.work == WK_RENEW ? PL_RENEW : PL_REBUILD; c.planA = j.type << 8 | j.kind << 12 | j.stage << 20; } continue; }
         int x, y; const bool big = j.type == BT_WONDER || (j.type == BT_FAC && j.kind == F_HALL); if (!findLot(ci, big ? 2 : 1, x, y, j.type == BT_HOUSE ? -1 : (j.type == BT_WONDER ? 100 : j.kind))) { c.res[R_WOOD] += j.k.wood; c.res[R_STONE] += j.k.stone; c.res[R_IRON] += j.k.metal; c.res[R_GOODS] += j.k.goods; c.res[R_PARTS] += j.k.parts; c.res[R_MYTHRIL] += j.k.rare; if (j.type == BT_HOUSE) c.plan = PL_NOLOT; continue; }
