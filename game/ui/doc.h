@@ -32,6 +32,8 @@ struct Look {
     u8 race = 0, sex = 0, outfit = 0, hair = 0, beard = 255, hat = 255, held = 255, back = 255; u32 dye = 0; u16 team = 0; i32 spr = -1; bool gray = false;   // gray: 亡くなった人
 };
 
+inline std::string flagIcon(u32 c0, u32 c1, int design) { return fmt("f:%06x:%06x:%d", c0, c1, design); }   // 国の旗。絵の名前としてどこでも使える
+
 enum class Bk : u8 {
     Head,       // 上の大きな見出し: 絵, text, sub, chips (印)
     Title,      // 区切りの見出し: icon, text, val, act

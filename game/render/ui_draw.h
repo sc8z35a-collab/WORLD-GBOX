@@ -6,6 +6,7 @@
 
 namespace gb::render {
 
+constexpr int PICS = 1024;                   // 小さな絵の置き場の一辺
 struct UiPrim { vec4 rect, uv; u32 c0 = 0, c1 = 0, c2 = 0, kind = 0; vec4 clip; };
 static_assert(sizeof(UiPrim) == 64);
 
@@ -56,7 +57,7 @@ public:
     void box(Rect r, Color top, Color bottom, const Box& b);
     void box(Rect r, Color c, const Box& b) { box(r, c, c, b); }
     void rect(Rect r, Color c, f32 radius = 0) { Box b; b.radius = radius; box(r, c, c, b); }
-    f32 text(vec2 p, std::string_view s, f32 px, Color c, Align a = Align::Left, f32 maxW = 0, Color outline = {0, 0, 0, 0}, f32 ow = 0);  // p.y = 上端。戻り値は幅
+    f32 text(vec2 p, std::string_view s, f32 px, Color c, Align a = Align::Left, f32 maxW = 0, Color outline = {0, 0, 0, 0}, f32 ow = 0);  // p.y = 上端。戻り値は幅。ow = ふちの太さ 0..1
     f32 textMid(Rect r, std::string_view s, f32 px, Color c, Align a = Align::Center, Color outline = {0, 0, 0, 0}, f32 ow = 0);  // 上下中央
     int textWrap(vec2 p, std::string_view s, f32 px, f32 w, Color c, f32 lineH = 1.35f, int maxLines = 99, bool draw = true);  // 行数を返す
     f32 width(std::string_view s, f32 px);
@@ -69,6 +70,7 @@ public:
     void sym(Sym s, Rect r, Color c);
     void map(Rect r, vec4 uv, f32 radius);
     void sprite(Rect r, int layer, vec4 px, u32 dye, u32 team, f32 alpha = 1);
+    void pic(Rect r, vec4 px, f32 radius = 0, f32 alpha = 1);              // Renderer::picture で入れた絵。px: 置き場の中の画素 (x0, y0, x1, y1)
 private:
     std::vector<vec4> clips_{vec4{0, 0, 1e9f, 1e9f}};
 };

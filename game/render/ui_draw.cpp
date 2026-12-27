@@ -106,5 +106,6 @@ void Draw2D::arc(vec2 c, f32 r, f32 th, f32 f, Color on, Color off) { prims.push
 void Draw2D::sym(Sym s, Rect r, Color c) { prims.push_back({{r.x, r.y, r.w, r.h}, {(f32)(int)s, 0, 0, 0}, c.packed(), 0, 0, 7, clips_.back()}); }
 void Draw2D::map(Rect r, vec4 uv, f32 rad) { prims.push_back({{r.x, r.y, r.w, r.h}, uv, 0xffffffffu, 0, 0, 8u | (u32)clamp((int)rad, 0, 255) << 8, clips_.back()}); }
 void Draw2D::sprite(Rect r, int layer, vec4 px, u32 dye, u32 team, f32 al) { prims.push_back({{r.x, r.y, r.w, r.h}, px, dye, team, Color(255, 255, 255).alpha(al).packed(), 9u | (u32)layer << 16, clips_.back()}); }
+void Draw2D::pic(Rect r, vec4 px, f32 rad, f32 al) { const f32 k = 1.f / (f32)PICS; prims.push_back({{r.x, r.y, r.w, r.h}, {px.x * k, px.y * k, px.z * k, px.w * k}, Color(255, 255, 255).alpha(al).packed(), 0, 0, 10u | (u32)clamp((int)rad, 0, 255) << 8, clips_.back()}); }
 
 }  // namespace gb::render

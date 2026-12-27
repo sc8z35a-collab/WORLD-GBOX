@@ -27,7 +27,7 @@ struct Focus { bool on = false, inside = false; vec2 a, b; f32 za = 0, zb = 0; }
 
 // ゆっくり変わる物。約 1 秒ごとに作り直す
 struct CityV { i32 id = -1; std::string name; vec2 pos; f32 z = 0; i16 nation = -1; u8 race = 0, level = 1, size = 0; bool capital = false, siege = false, dark = false, famine = false, plague = false, rebel = false; int pop = 0; };
-struct NatV { i32 id = -1; std::string name; u32 c0 = 0, c1 = 0; vec2 at; int pop = 0, cities = 0; u8 level = 1, race = 0; u32 tier = 0; };
+struct NatV { i32 id = -1; std::string name; u32 c0 = 0, c1 = 0; u8 banner = 0; vec2 at; int pop = 0, cities = 0; u8 level = 1, race = 0; u32 tier = 0; };
 struct Slow { std::vector<CityV> cities; std::vector<NatV> nations; std::string world; };
 
 struct Snap {

@@ -83,7 +83,7 @@ void World::generate(const GenParams& p, JobSystem& js, const std::function<void
     prog(.02f, "大地をかたちづくっています");
     size_t N = (size_t)w * (size_t)h;
     std::vector<f32> V(N), M(N);
-    const f32 cont = 3.1f / (f32)w * tmax(1.f, std::pow((f32)w / 512.f, .55f)), warpA = 26.f * std::sqrt((f32)w / 384.f);
+    const f32 as = (f32)(p.like > 0 ? p.like : w), cont = 3.1f / (f32)w * tmax(1.f, std::pow(as / 512.f, .55f)), warpA = 26.f * std::sqrt(as / 384.f) * ((f32)w / as);
     js.parallelFor(h, 8, [&](int a, int b, int) {
         for (int y = a; y < b; y++) for (int x = 0; x < w; x++) {
             f32 fx = (f32)x, fy = (f32)y, u = (fx + .5f) / (f32)w * 2 - 1, v = (fy + .5f) / (f32)h * 2 - 1;

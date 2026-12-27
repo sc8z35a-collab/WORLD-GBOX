@@ -15,7 +15,7 @@ void main() {
             a = smoothstep(1., .22, l + (n - .5) * 1.15) * smoothstep(1., .72, l); c *= .74 + .5 * n * (1. + q.y * .5);
         } break;
         case 2u: a = sq2(sat(1. - d)); add = 1.; break;                                 // 光の粒
-        case 3u: a = smoothstep(aa * 2., 0., abs(d - .86) - .06) * (1. - .0 * d); add = 1.; break;  // 輪
+        case 3u: { float th = clamp(.2 / max(vPx * F.view.w, .01), max(aa * .8, .006), .06); a = smoothstep(aa * 2., 0., abs(d - .98 + th * 2.) - th); add = 1.; } break;   // 輪。大きな輪でも、線は細いまま
         case 4u: a = sat(1. - abs(vQ.x) * 1.2) * sat(1. - abs(vQ.y)); add = 1.; break;  // 筋
         case 5u: { vec2 q = abs(vQ); a = sat((1. - q.x - q.y * .22) * 6.) * sat(1. - q.y) + sat((1. - q.y - q.x * .22) * 6.) * sat(1. - q.x); a = sat(a); add = 1.; } break;  // 星
         case 6u: a = smoothstep(1., 1. - aa * 2., d); break;                            // 円

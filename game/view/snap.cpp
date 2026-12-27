@@ -168,7 +168,7 @@ void Feeder::fresh(const ViewReq& q, Fresh& o, int maxTiles, int maxStatics) {
 void Feeder::slow(Snap& o) {
     const i64 k = s_->tick / 10; if (slow_ && k == lastSlow_) { o.slow = slow_; return; } lastSlow_ = k; auto v = std::make_shared<Slow>(); const Sim& s = *s_; v->world = s.worldName;
     for (size_t c = 0; c < s.C.size(); c++) { const City& q = s.C[c]; if (!q.alive) continue; CityV x; x.id = (i32)c; x.name = q.name; x.pos = q.hall >= 0 ? s.B[(size_t)q.hall].mid() : vec2{(f32)q.cx, (f32)q.cy}; x.z = s.w.z((int)x.pos.x, (int)x.pos.y); x.nation = (i16)q.nation; x.race = q.race; x.level = q.level; x.size = (u8)q.size; x.pop = q.pop; x.capital = q.nation >= 0 && s.N[(size_t)q.nation].capital == (i32)c; x.siege = q.siegeBy >= 0; x.dark = q.dark > s.month(); x.famine = q.fed < .85f; x.plague = q.sick * 12 > q.pop && q.sick > 3; x.rebel = q.loyalty < 25; v->cities.push_back(std::move(x)); }
-    for (size_t n = 0; n < s.N.size(); n++) { const Nation& q = s.N[n]; if (!q.alive) continue; NatV x; x.id = (i32)n; x.name = q.name; x.c0 = q.col0; x.c1 = q.col1; if (q.capital >= 0) x.at = {(f32)s.C[(size_t)q.capital].cx, (f32)s.C[(size_t)q.capital].cy}; x.pop = q.pop; x.cities = (int)q.cities.size(); x.level = q.level; x.race = q.race; x.tier = q.tier; v->nations.push_back(std::move(x)); }
+    for (size_t n = 0; n < s.N.size(); n++) { const Nation& q = s.N[n]; if (!q.alive) continue; NatV x; x.id = (i32)n; x.name = q.name; x.c0 = q.col0; x.c1 = q.col1; x.banner = q.banner; if (q.capital >= 0) x.at = {(f32)s.C[(size_t)q.capital].cx, (f32)s.C[(size_t)q.capital].cy}; x.pop = q.pop; x.cities = (int)q.cities.size(); x.level = q.level; x.race = q.race; x.tier = q.tier; v->nations.push_back(std::move(x)); }
     slow_ = v; o.slow = v;
 }
 

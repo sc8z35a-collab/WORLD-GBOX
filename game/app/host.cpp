@@ -39,9 +39,10 @@ void Host::load(const std::string& path) { { std::lock_guard l(m_); Job j; j.k =
 void Host::close() { { std::lock_guard l(m_); Job j; j.k = Job::Close; in_.jobs.push_back(j); } cv_.notify_all(); }
 void Host::save(SlotKind k, int slot, bool quiet) { { std::lock_guard l(m_); Job j; j.k = Job::Save; j.sk = k; j.slot = slot; j.quiet = quiet; in_.jobs.push_back(j); } cv_.notify_all(); }
 void Host::away(bool on, int sp) { awaySpeed_ = clamp(sp, 0, 5); away_ = on; cv_.notify_all(); }
-void Host::owe(i64 t) { debt_ = tmax<i64>(0, t); cv_.notify_all(); }
+void Host::owe(i64 t) { debt_ = tmax<i64>(0, t); if (t <= 0) rush_ = false; cv_.notify_all(); }
+void Host::film() { { std::lock_guard l(m_); in_.film = true; } cv_.notify_all(); }
 void Host::take(Out& o) {
-    std::lock_guard l(m_); o.snaps.swap(out_.snaps); out_.snaps.clear(); o.fresh.swap(out_.fresh); out_.fresh.clear(); if (out_.doc) o.doc = std::move(out_.doc); out_.doc = nullptr;
+    std::lock_guard l(m_); o.snaps.swap(out_.snaps); out_.snaps.clear(); o.fresh.swap(out_.fresh); out_.fresh.clear(); if (out_.doc) o.doc = std::move(out_.doc); out_.doc = nullptr; if (out_.film) o.film = std::move(out_.film); out_.film = nullptr;
     for (auto& n : out_.notices) o.notices.push_back(std::move(n)); out_.notices.clear(); out_.st.saving = writing_ || !writes_.empty(); out_.st.debt = debt_; o.st = out_.st;
 }
 Status Host::status() { std::lock_guard l(m_); out_.st.debt = debt_; return out_.st; }
@@ -58,13 +59,20 @@ std::vector<Cmd> Host::readOps(const std::string& path) { std::vector<u8> f; rea
 void Host::forget() { ::unlink((dir_ + "/session.bin").c_str()); ::unlink((dir_ + "/ops.bin").c_str()); }
 
 // ------------------------------------------------------------ 地図の絵
-void Host::miniMap(const Sim& s, int n, std::vector<u32>& o) {
-    const World& w = s.w; o.assign((size_t)(n * n), 0xff000000u);
+void Host::picture(const World& w, int n, std::vector<u32>& o) {
+    o.assign((size_t)(n * n), 0xff000000u);
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
         const int X = tmin(w.w - 1, (int)(((f32)x + .5f) * (f32)w.w / (f32)n)), Y = tmin(w.h - 1, (int)(((f32)(n - 1 - y) + .5f) * (f32)w.h / (f32)n)), t = w.at(X, Y); Color c;
         if (w.water(t)) { const f32 d = sat((f32)(w.sea - w.height[(size_t)t]) / 40.f); c = mix(Color(0x57b6c8), Color(0x173f78), d); }
         else { c = Color(art::AVG_GROUND[(int)w.groundOf(t)]); const u16 ob = w.obj[(size_t)t]; if (isTree(ob)) c = mix(c, Color(art::AVG_TREE[treeType(ob)]), .55f); const int hr = w.in(X + 2, Y + 2) ? w.height[(size_t)w.at(X + 2, Y + 2)] : w.height[(size_t)t]; c = scaleColor(c, clamp(1.f + (f32)(hr - w.height[(size_t)t]) * .02f, .7f, 1.35f)); if (w.occ[(size_t)t]) c = mix(c, Color(0xf0e2c8), .7f); }
-        const int na = s.nationAt(X, Y); if (na >= 0) c = mix(c, Color(s.N[(size_t)na].col0), w.water(t) ? .18f : .34f); o[(size_t)(y * n + x)] = c.packed() | 0xff000000u;
+        o[(size_t)(y * n + x)] = c.packed() | 0xff000000u;
+    }
+}
+void Host::miniMap(const Sim& s, int n, std::vector<u32>& o) {
+    const World& w = s.w; picture(w, n, o);
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+        const int X = tmin(w.w - 1, (int)(((f32)x + .5f) * (f32)w.w / (f32)n)), Y = tmin(w.h - 1, (int)(((f32)(n - 1 - y) + .5f) * (f32)w.h / (f32)n)), na = s.nationAt(X, Y); if (na < 0) continue;
+        u32& q = o[(size_t)(y * n + x)]; const Color c = mix(Color((int)(q & 255), (int)(q >> 8 & 255), (int)(q >> 16 & 255)), Color(s.N[(size_t)na].col0), w.water(w.at(X, Y)) ? .18f : .34f); q = c.packed() | 0xff000000u;
     }
 }
 
@@ -75,29 +83,32 @@ void Host::run() {
     for (;;) {
         In in; bool full = false; {
             std::unique_lock l(m_); const int sp = away_ ? awaySpeed_.load() : speed_.load(); const bool run = have_ && (sp > 0 || (debt_ > 0 && away_)); const f64 now = nowSec();
-            const f64 until = run ? next : now + (have_ && !away_ ? .05 : .5);
-            if (!quit_ && in_.cmds.empty() && in_.jobs.empty() && !in_.pageNew && until > now) cv_.wait_for(l, std::chrono::duration<f64>(until - now));
+            const bool rest = have_ && !away_ && !feed_.allSent() && out_.fresh.size() <= 40, hurry = rush_ && debt_ > 0 && run;   // rest: まだ渡していない地面がある / hurry: 休まず追いつく
+            const f64 until = rest || hurry ? now : (run ? next : now + (have_ && !away_ ? .05 : .5));
+            if (!quit_ && in_.cmds.empty() && in_.jobs.empty() && !in_.pageNew && !in_.film && until > now) cv_.wait_for(l, std::chrono::duration<f64>(until - now));
             if (quit_) break; std::swap(in, in_); full = out_.fresh.size() > 40 || out_.snaps.size() > 12;   // 画面の側が受けとっていないときは、作りためない
         }
         for (const Job& j : in.jobs) { doJob(j); dirty = true; next = nowSec(); lag = .002; docAt = 0; }
         if (in.viewNew) view_ = std::move(in.view); if (in.pageNew) { page_ = in.page; docAt = 0; }
-        if (!have_) continue; Sim& s = *sim_; const bool out = away_; const int sp0 = out ? awaySpeed_.load() : speed_.load(), sp = debt_ > 0 && sp0 > 0 ? 5 : sp0;
+        if (!have_) continue; Sim& s = *sim_; if (in.film) roll(); const bool out = away_; const int sp0 = out ? awaySpeed_.load() : speed_.load(), sp = debt_ > 0 && sp0 > 0 ? 5 : sp0;
         for (const Cmd& c : in.cmds) s.push(c); if (!in.cmds.empty()) { if (sp == 0) { s.flush(); dirty = true; } }
         const f64 now = nowSec(); bool stepped = false; f64 due = now, dt = .1;
-        if (sp > 0 && now >= next - .0004) {
+        if (rush_ && debt_ > 0 && sp > 0) {                                // 休まず一気に進める。絵は 1 秒に 20 枚ほどにする
+            const f64 end = now + .045; do { s.step(); debt_--; s.fx.clear(); s.tell.clear(); } while (debt_ > 0 && nowSec() < end); stepped = true; dt = .05; due = nowSec(); next = nowSec() + .1; if (debt_ <= 0) rush_ = false;
+        } else if (sp > 0 && now >= next - .0004) {
             dt = .1 / sp / clamp((f64)heat_.load(), .1, 1.); s.step(); stepped = true; if (debt_ > 0) debt_--; const f64 t1 = nowSec(), took = t1 - now; mean += ((f32)(took * 1000) - mean) * .05f; worst = tmax(worst * .995f, (f32)(took * 1000)); gap += (tmax(dt, took * 1.05) - gap) * .15;
             lag = tmax(lag * .985, tmin(.12, t1 - next + .001)); due = next + lag; next += dt; if (next < t1 - dt) next = t1;   // 間に合わないときは、追いかけない
         }
-        if (!s.done.empty() && s.done.size() != wrote_) journal();
+        if (!demo_ && !s.done.empty() && s.done.size() != wrote_) journal();
         if (stepped || dirty) {
             news(); if (out) { s.fx.clear(); s.tell.clear(); }
             else if (!full || dirty) { auto o = std::make_shared<view::Snap>(); feed_.snap(view_, *o); o->due = due; o->dt = (f32)(stepped ? tmax(dt, gap) : .1); o->speed = tmax(1, sp); o->moving = sp > 0; std::lock_guard l(m_); out_.snaps.push_back(std::move(o)); }
             dirty = false;
         }
-        if (!out && !full) { view::Fresh f; feed_.fresh(view_, f, 24, 16); if (!f.tiles.empty() || !f.statics.empty() || f.owner) { std::lock_guard l(m_); out_.fresh.push_back(std::move(f)); } }
+        if (!out && !full) { view::Fresh f; feed_.fresh(view_, f, feed_.allSent() ? 24 : 96, 16); if (!f.tiles.empty() || !f.statics.empty() || f.owner) { std::lock_guard l(m_); out_.fresh.push_back(std::move(f)); } }
         const f64 t = nowSec(); if (!out && page_.kind && t >= docAt) { auto d = std::make_shared<ui::Doc>(makeDoc(s, page_)); docAt = nowSec() + tmax(.12, (nowSec() - t) * 8); std::lock_guard l(m_); out_.doc = std::move(d); }   // 重いページほど、作り直す間をあける
         if (t - rateAt >= 1) { std::lock_guard l(m_); out_.st.rate = (f32)((f64)(s.tick - rate0) / (t - rateAt)); out_.st.tickMs = mean; out_.st.tickMax = worst; out_.st.undo = (int)s.undo.size(); rate0 = s.tick; rateAt = t; lines_ = fmt("%lld年 %s ・ 人口 %d人%s%s", (long long)s.year(), (const char*[]){"春", "夏", "秋", "冬"}[s.moy() / 3], s.pop, lastNews_.empty() ? "" : " ・ ", lastNews_.c_str()); }
-        if (sp > 0) played += stepped ? dt : 0; if (sp > 0 && t - lastAuto_ > autoSec) { Job j; j.k = Job::Save; j.sk = SK_AUTO; j.slot = autoAt_; j.quiet = true; if (saveNow(j)) autoAt_ = autoAt_ % AUTOS + 1; lastAuto_ = nowSec(); next = tmax(next, nowSec() - .1); }
+        if (demo_) continue; if (sp > 0) played += stepped ? dt : 0; if (sp > 0 && t - lastAuto_ > autoSec) { Job j; j.k = Job::Save; j.sk = SK_AUTO; j.slot = autoAt_; j.quiet = true; if (saveNow(j)) autoAt_ = autoAt_ % AUTOS + 1; lastAuto_ = nowSec(); next = tmax(next, nowSec() - .1); }
         if (t - lastBeat_ > 5) { lastBeat_ = t; Write q; q.quiet = true; ByteWriter b; b.pod(s.tick); b.pod(wall()); b.pod((i32)sp0); b.pod((u8)out); q.ops = std::move(b.buf); std::lock_guard l(m_); if (writes_.size() < 6) { writes_.push_back(std::move(q)); wcv_.notify_all(); } }
     }
     sim_.reset(); js_.reset();
@@ -109,6 +120,9 @@ void Host::news() {                                                      // 大�
     seen_ = g.next; if (v.empty()) return; std::lock_guard l(m_); lastNews_ = v.front().text; if (!away_) for (size_t i = v.size(); i-- > 0;) if (out_.notices.size() < 24) out_.notices.push_back(v[i]);
 }
 
+void Host::roll() {                                                      // タイムラプスの写し
+    const Sim& s = *sim_; auto f = std::make_shared<Film>(); f->world = worldNo_; f->w = s.w.w; f->h = s.w.h; f->name = s.worldName; f->frames = s.log.lapse; for (const LogRec& r : s.log.rec) if (r.big >= 4) f->caps.push_back({r.month / YM, s.log.text(r), LK_ICON[r.kind]}); std::lock_guard l(m_); out_.film = std::move(f);
+}
 void Host::ready(bool fresh) {
     Sim& s = *sim_; feed_.attach(&s); have_ = true; worldNo_++; seen_ = s.log.next; wrote_ = s.done.size(); lastAuto_ = lastBeat_ = nowSec(); view_ = {}; lastNews_.clear(); (void)fresh;
     std::lock_guard l(m_); out_.snaps.clear(); out_.fresh.clear(); out_.doc = nullptr; Status& t = out_.st; t.phase = Phase::Ready; t.progress = 1; t.note.clear(); t.name = s.worldName; t.w = s.w.w; t.h = s.w.h; t.world = worldNo_; t.debt = 0;
@@ -116,13 +130,13 @@ void Host::ready(bool fresh) {
 
 void Host::doJob(const Job& j) {
     auto prog = [this](f32 p, const char* s) { std::lock_guard l(m_); out_.st.progress = p; out_.st.note = s; };
-    if (j.k == Job::Save) { if (have_) saveNow(j); return; }
-    have_ = false; debt_ = 0; page_ = {}; if (j.k == Job::Close) { sim_.reset(); forget(); std::lock_guard l(m_); out_.st.phase = Phase::Empty; out_.snaps.clear(); out_.fresh.clear(); out_.doc = nullptr; return; }
+    if (j.k == Job::Save) { if (!have_ || demo_) return; Job q = j; if (q.sk == SK_AUTO && q.slot <= 0) { q.slot = autoAt_; autoAt_ = autoAt_ % AUTOS + 1; } saveNow(q); return; }   // 番号のない自動セーブは、順番に使う
+    have_ = false; debt_ = 0; rush_ = false; page_ = {}; demo_ = j.k == Job::Make && j.n.demo; if (j.k == Job::Close) { sim_.reset(); forget(); std::lock_guard l(m_); out_.st.phase = Phase::Empty; out_.snaps.clear(); out_.fresh.clear(); out_.doc = nullptr; return; }
     { std::lock_guard l(m_); out_.st.phase = Phase::Making; out_.snaps.clear(); out_.fresh.clear(); out_.doc = nullptr; }
     sim_ = std::make_unique<Sim>(); Sim& s = *sim_;
     if (j.k == Job::Make) {
         s.create(j.n.gen, *js_, prog, j.n.pace, j.n.startLv, j.n.people); if (!j.n.name.empty()) s.worldName = j.n.name; if (j.n.pack > 0) { Cmd c; c.op = OP_PACK; c.a = j.n.pack; s.push(c); s.flush(); }
-        played = 0; ready(true); Job a; a.k = Job::Save; a.sk = SK_AUTO; a.slot = autoAt_; a.quiet = true; if (saveNow(a)) autoAt_ = autoAt_ % AUTOS + 1; return;      // 作った直後の姿も残す
+        played = 0; ready(true); if (demo_) return; Job a; a.k = Job::Save; a.sk = SK_AUTO; a.slot = autoAt_; a.quiet = true; if (saveNow(a)) autoAt_ = autoAt_ % AUTOS + 1; return;      // 作った直後の姿も残す
     }
     SaveInfo i; std::vector<u8> raw; std::string err; prog(.1f, "読みこみ中"); bool ok = readSave(j.path, i, raw, err); if (ok) { prog(.5f, "世界を組み立てています"); ByteReader r(raw); ok = s.load(r, *js_); if (!ok) err = "このセーブは読めません"; }
     if (!ok) { sim_.reset(); std::lock_guard l(m_); out_.st.phase = Phase::Failed; out_.st.note = err; Notice n; n.kind = Notice::Error; n.text = err; out_.notices.push_back(n); return; }

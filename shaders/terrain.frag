@@ -74,10 +74,12 @@ void main() {
     float far = F.lod.x;
     vec3 lm = lightAt(P);
     if (!inside) {  // 世界の外: 雲海
-        vec2 q = P * .02 + F.time.x * vec2(.002, .001);
-        float n = textureLod(sampler2D(tNoise, sRep), q, 0.).b * .6 + textureLod(sampler2D(tNoise, sRep), q * 2.3 + .3, 0.).b * .4;
-        vec2 e = max(max(-P, P - vec2(mp.x, mp.y)), vec2(0.)); float dd = max(e.x, e.y);
-        o = vec4(mix(vec3(.012, .022, .048), vec3(.10, .15, .24), smoothstep(.35, .75, n)) * (.35 + F.amb.rgb * 1.4 + F.sunCol.rgb * F.sun.w * .25) * (1. - .5 * sat(dd * .02)), 1.);
+        // 引いて見るほど、大きな雲へなめらかに入れかわる
+        float lv = clamp(log2(14. * max(abs(dFdx(P.x)), 1e-4)), 0., 6.), li = floor(lv); vec2 dr = F.time.x * vec2(.002, .001); float nn[2];
+        for (int i = 0; i < 2; i++) { vec2 q = P * .02 * exp2(-li - float(i)) + dr; nn[i] = textureLod(sampler2D(tNoise, sRep), q, 0.).b * .6 + textureLod(sampler2D(tNoise, sRep), q * 2.3 + .3, 0.).b * .4; }
+        float n = mix(nn[0], nn[1], lv - li), pt = exp2(lv);
+        vec2 e = max(max(-P, P - vec2(mp.x, mp.y)), vec2(0.)); float dd = length(e);
+        o = vec4(mix(vec3(.012, .022, .048), vec3(.10, .15, .24), smoothstep(.35, .75, n)) * (.35 + F.amb.rgb * 1.4 + F.sunCol.rgb * F.sun.w * .25) * (1. - .5 * sat(dd * .02 / pt)) * mix(.42, 1., smoothstep(0., 2.2 * pt, dd)), 1.);
         return;
     }
     if (far < 1.) {

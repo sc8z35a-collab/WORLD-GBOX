@@ -52,6 +52,7 @@ struct GenParams {
     f32 sea = .5f, mountain = .5f, river = .5f, temp = .5f, moist = .5f, magic = .3f;
     int civs = 4;                  // 初期の国の数 (0 = 無人)
     bool animals = true;
+    int like = 0;                 // 下見: この広さの世界の形を、小さな地図 (size) で作る
 };
 struct TemplateDef { const char* name; const char* note; f32 sea; };
 extern const TemplateDef TEMPLATES[];

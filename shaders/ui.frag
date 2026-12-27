@@ -28,7 +28,7 @@ void main() {
         o = c;
     } else if (k == 2u) {  // 文字 (距離場)
         vec2 uv = mix(vUvr.xy, vUvr.zw, vL / sz); float d = textureLod(sampler2D(tFont, sLin), uv, 0.).r, w = max(fwidth(d) * .75, .02);
-        float a = smoothstep(.5 - w, .5 + w, d), ow = float((vCol.w >> 8) & 255u) / 255.;
+        float a = smoothstep(.5 - w, .5 + w, d), ow = float((vCol.w >> 8) & 255u) / 255. * .44;   // ふちの太さ 0..1
         o = vec4(c0.rgb, c0.a * a);
         if (ow > 0.) { float b = smoothstep(.5 - ow - w, .5 - ow + w, d) * c1.a; o = vec4(mix(c1.rgb, c0.rgb, a * c0.a), max(a * c0.a, b)); }
     } else if (k == 3u) {  // アイコン
@@ -67,9 +67,12 @@ void main() {
         if (own != 0u) c = mix(c, unpackRgb(T.team[own & 2047u].x), .55);
         if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) c = vec3(.01, .02, .04);
         o = vec4(toSrgb(c * 1.25), c0.a * sat(.5 - d));
+    } else if (k == 10u) {  // 小さな絵 (写真・世界の下見・タイムラプス)
+        vec2 e = vec2(.5 / 1024.), uv = clamp(mix(vUvr.xy, vUvr.zw, vL / sz), min(vUvr.xy, vUvr.zw) + e, max(vUvr.xy, vUvr.zw) - e); float r = float((vCol.w >> 8) & 255u);
+        o = vec4(textureLod(sampler2D(tPic, sLin), uv, 0.).rgb, c0.a * sat(.5 - box(m, sz * .5, r)));
     } else {  // 9: 住民などの肖像
         vec2 uv = mix(vUvr.xy, vUvr.zw, vL / sz); uint L = vCol.w >> 16; float as = float(F.cfg.y);
-        vec4 a = textureLod(sampler2DArray(tAtlasA, sLin), vec3((sharpUv(uv, (vUvr.z - vUvr.x) / max(sz.x, 1.))) / as, float(L)), 0.);
+        vec4 a = textureLod(sampler2DArray(tAtlasA, sLin), vec3((sharpUv(uv, abs(vUvr.z - vUvr.x) / max(sz.x, 1.))) / as, float(L)), 0.);
         if (a.a < .5) discard;
         uint code = texelFetch(tAtlasC, ivec3(ivec2(uv), int(L)), 0).r; vec3 n = textureLod(sampler2DArray(tAtlasB, sLin), vec3(uv / as, float(L)), 0.).xyz * 2. - 1.; vec3 alb = a.rgb; float l = luma(alb);
         if (code >= 1u && code < 8u) alb = mix(alb, unpackRgb(T.pal[vCol.x & 255u]) * (l * 1.9), float(code) / 7.);

@@ -54,6 +54,7 @@ public:
     const art::SpriteDef* sprite(int id) const { return pack_ ? &pack_->defs[(size_t)id] : nullptr; }
     Font font;
     void loadIcons(Draw2D& d);
+    void picture(int x, int y, int w, int h, const u32* px);   // PICS x PICS の置き場へ、小さな絵を入れる (Draw2D::pic で描く)
     GpuStats stats;
 
 private:
@@ -102,11 +103,12 @@ private:
 
     // 地図
     int mw_ = 0, mh_ = 0, cw_ = 0, ch_ = 0;
-    gfx::Image tile_, aux_, color_, owner_, zmax_, noise_, dummy_, dummyArr_, dummyU_, iconImg_, fontImg_, off_;
+    gfx::Image tile_, aux_, color_, owner_, zmax_, noise_, dummy_, dummyArr_, dummyU_, iconImg_, fontImg_, picImg_, off_;
+    struct Pic { int x, y, w, h; std::vector<u32> px; }; std::vector<Pic> pics_;
     std::vector<u8> zraw_;
     struct Copy { gfx::Image* img; u32 off, x, y, w, h, mip; };
     std::vector<Copy> copies_;
-    bool mapFresh_ = false;
+    u32 mapGen_ = 0; bool mapFresh_ = false;
     std::vector<ChunkTiles> pendTiles_;
     std::vector<u16> pendOwner_;
     std::vector<ivec2> zDirty_;

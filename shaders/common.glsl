@@ -64,6 +64,7 @@ layout(set = 0, binding = 22) uniform sampler sNear;
 layout(set = 0, binding = 23) uniform sampler sLin;
 layout(set = 0, binding = 24) uniform sampler sRep;
 layout(set = 0, binding = 25) uniform texture2D tRefl;
+layout(set = 0, binding = 26) uniform texture2D tPic;
 
 layout(set = 1, binding = 0) uniform texture2D tSrc0;
 layout(set = 1, binding = 1) uniform texture2D tSrc1;

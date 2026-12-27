@@ -9,6 +9,7 @@ using ui::Bk; using ui::Block; using ui::Chip; using ui::Doc; using ui::Go; usin
 using UAct = ui::Act; using ULook = ui::Look;
 
 constexpr u32 C_GOOD = 0x6fd39a, C_WARN = 0xf2c14e, C_BAD = 0xf07a6a, C_INFO = 0x79c9f2, C_GOLD = 0xf6cf6a, C_DIM = 0x9fb0c8, C_PINK = 0xf39ac0, C_VIO = 0xb79af5;
+constexpr u32 S_BLUE = 0x2f9fd0, S_AMBER = 0xc58a12, S_LILAC = 0x8a7fd0, S_LEAF = 0x3fae66, S_ROSE = 0xd95f9c;   // グラフの線の色。濃紺の板の上で、色の見え方がちがう人にも見分けられることを計算で確かめた 5 色
 
 inline UAct toPage(int kind, i32 a = 0, i32 b = 0, i32 c = 0) { UAct q; q.go = Go::Page; q.op = (u16)kind; q.a = a; q.b = b; q.c = c; return q; }
 inline UAct toLook(vec2 p) { UAct q; q.go = Go::Look; q.x = p.x; q.y = p.y; return q; }
@@ -44,6 +45,8 @@ struct Mk {                                                              // ペ�
     void gone(const std::string& what) { d.ok = false; d.title = what; text(what, true); }
 };
 ULook sprLook(int spr, int nation = -1);
+inline std::string flagOf(const Nation& n) { return ui::flagIcon(n.col0, n.col1, n.banner); }
+ui::Chip giftChip(int cls, int id);                                      // 神の手の中身の名前と絵 (世界に触れない)
 extern const char* const PLOT_CLASS[10];
 
 void pageMan(Mk& m); void pageBeast(Mk& m); void pageCity(Mk& m); void pageNation(Mk& m); void pageHouse(Mk& m); void pageTile(Mk& m); void pageArmy(Mk& m); void pageFamily(Mk& m); void pageGift(Mk& m); void pageIdea(Mk& m);

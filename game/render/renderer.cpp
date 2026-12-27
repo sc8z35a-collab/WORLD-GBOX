@@ -8,7 +8,7 @@ using namespace gfx;
 namespace {
 constexpr u32 F_HD = 1, F_SHADOW = 2, F_SOFT = 4, F_AO = 8, F_WATER = 16, F_CLOUD = 32, F_SPEC = 64, F_SWAY = 128, F_BLOOM = 256, F_WEATHER = 512, F_A2C = 1024, F_REFLECT = 2048, F_GRADE = 4096, F_RELIEF = 8192;
 constexpr VkFormat HDR = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-constexpr u32 BINDINGS = 26;
+constexpr u32 BINDINGS = 27;
 
 struct FrameUbo {
     vec4 view, res, map, sun, sunCol, amb, ambG, shRect, shInfo, time, wind, lod, weather, leaf, grade, tint, brush, brushCol, shock[4], swap, misc;
@@ -75,6 +75,7 @@ void Renderer::createStatic() {
     dummyU_ = dev_.createImage({.w = 1, .h = 1, .fmt = VK_FORMAT_R16_UINT, .usage = U});
     noise_ = dev_.createImage({.w = 256, .h = 256, .fmt = VK_FORMAT_R8G8B8A8_UNORM, .usage = U, .mips = 5});
     fontImg_ = dev_.createImage({.w = Font::SIZE, .h = Font::SIZE, .fmt = VK_FORMAT_R8_UNORM, .usage = U});
+    picImg_ = dev_.createImage({.w = PICS, .h = PICS, .fmt = VK_FORMAT_R8G8B8A8_UNORM, .usage = U});
     // ノイズ: R=白色, G=滑らか(周期16), B=fbm(周期4), A=セル状
     std::vector<u32> px(256 * 256);
     for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
@@ -90,11 +91,11 @@ void Renderer::createStatic() {
     size_t o = 0; for (auto& m : mp) { std::memcpy(st.map + o, m.data(), m.size() * 4); o += m.size() * 4; }
     std::memset(st.map + tot, 0, 64);
     dev_.immediate([&](VkCommandBuffer c) {
-        for (Image* i : {&dummy_, &dummyArr_, &dummyU_, &noise_, &fontImg_}) transition(c, *i, Use::CopyDst, true);
+        for (Image* i : {&dummy_, &dummyArr_, &dummyU_, &noise_, &fontImg_, &picImg_}) transition(c, *i, Use::CopyDst, true);
         VkClearColorValue cl{}; VkImageSubresourceRange rg{VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
-        for (Image* i : {&dummy_, &dummyArr_, &dummyU_, &fontImg_}) vkCmdClearColorImage(c, i->h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &cl, 1, &rg);
+        for (Image* i : {&dummy_, &dummyArr_, &dummyU_, &fontImg_, &picImg_}) vkCmdClearColorImage(c, i->h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &cl, 1, &rg);
         size_t q = 0; for (u32 m = 0; m < 5; m++) { u32 w = 256u >> m; VkBufferImageCopy bc{q, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, 1}, {0, 0, 0}, {w, w, 1}}; vkCmdCopyBufferToImage(c, st.h, noise_.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc); q += (size_t)w * w * 4; }
-        for (Image* i : {&dummy_, &dummyArr_, &dummyU_, &noise_, &fontImg_}) transition(c, *i, Use::Sample);
+        for (Image* i : {&dummy_, &dummyArr_, &dummyU_, &noise_, &fontImg_, &picImg_}) transition(c, *i, Use::Sample);
     });
     dev_.destroyNow(st);
     slotCount_ = 460;
@@ -110,7 +111,7 @@ void Renderer::shutdown() {
     for (int i = 0; i < FRAMES; i++) { for (auto& t : dev_.cur().trash) t(); dev_.cur().trash.clear(); dev_.nextFrame(); }
     destroyTargets(); destroyPipelines();
     swap_.destroy(dev_);
-    for (Image* i : {&tile_, &aux_, &color_, &owner_, &zmax_, &noise_, &dummy_, &dummyArr_, &dummyU_, &iconImg_, &fontImg_, &off_}) dev_.destroyNow(*i);
+    for (Image* i : {&tile_, &aux_, &color_, &owner_, &zmax_, &noise_, &dummy_, &dummyArr_, &dummyU_, &iconImg_, &fontImg_, &picImg_, &off_}) dev_.destroyNow(*i);
     dev_.destroyNow(statBuf_);
     for (auto p : pool_) vkDestroyDescriptorPool(dev_.dev, p, nullptr);
     for (auto s : {sNear_, sLin_, sRep_}) vkDestroySampler(dev_.dev, s, nullptr);
@@ -221,6 +222,7 @@ void Renderer::uploadIcons() {
         dev_.destroyNow(st);
     }
 }
+void Renderer::picture(int x, int y, int w, int h, const u32* px) { if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > PICS || y + h > PICS) return; for (Pic& q : pics_) if (q.x == x && q.y == y && q.w == w && q.h == h) { q.px.assign(px, px + (size_t)(w * h)); return; } pics_.push_back({x, y, w, h, {px, px + (size_t)(w * h)}}); }
 void Renderer::loadIcons(Draw2D& d) { d.icons = iconInfo_; d.iconIndex.clear(); for (size_t i = 0; i < iconNames_.size(); i++) d.iconIndex[iconNames_[i]] = (int)i; d.font = &font; }
 
 // ------------------------------------------------------------ 設定と描画先
@@ -315,13 +317,13 @@ void Renderer::newMap(int w, int h) {
     owner_ = dev_.createImage({.w = W / 4, .h = H / 4, .fmt = VK_FORMAT_R16_UINT});
     zmax_ = dev_.createImage({.w = W / 8, .h = H / 8, .fmt = VK_FORMAT_R8_UNORM});
     zraw_.assign((size_t)(w / 8) * (size_t)(h / 8), 0);
-    mapFresh_ = true; pendTiles_.clear(); pendOwner_.clear(); zDirty_.clear();
+    mapFresh_ = true; mapGen_++; pendTiles_.clear(); pendOwner_.clear(); zDirty_.clear();
     slots_.assign((size_t)(cw_ * ch_), Slot{});
     slotOwner_.assign((size_t)slotCount_, -1); freeSlots_.clear(); for (int i = slotCount_ - 1; i >= 0; i--) freeSlots_.push_back(i);
 }
 void Renderer::upload(const ChunkTiles& c) { pendTiles_.push_back(c); }
 void Renderer::uploadOwner(const std::vector<u16>& z) { if ((int)z.size() == (mw_ / 4) * (mh_ / 4)) pendOwner_ = z; }
-void Renderer::dropStatics() { for (auto& s : slots_) if (s.slot >= 0) { int k = s.slot; dev_.later([this, k] { freeSlots_.push_back(k); }); slotOwner_[(size_t)k] = -1; s = Slot{}; } }
+void Renderer::dropStatics() { for (auto& s : slots_) if (s.slot >= 0) { int k = s.slot; dev_.later([this, k, g = mapGen_] { if (g == mapGen_) freeSlots_.push_back(k); }); slotOwner_[(size_t)k] = -1; s = Slot{}; } }
 
 void Renderer::upload(const ChunkStatics& c) {
     if (c.cx < 0 || c.cy < 0 || c.cx >= cw_ || c.cy >= ch_) return;
@@ -333,15 +335,20 @@ void Renderer::upload(const ChunkStatics& c) {
         slots_[(size_t)slotOwner_[(size_t)best]] = Slot{}; slotOwner_[(size_t)best] = -1; freeSlots_.push_back(best);
     }
     int k = freeSlots_.back(); freeSlots_.pop_back();
-    if (s.slot >= 0) { int old = s.slot; slotOwner_[(size_t)old] = -1; dev_.later([this, old] { freeSlots_.push_back(old); }); }
+    if (s.slot >= 0) { int old = s.slot; slotOwner_[(size_t)old] = -1; dev_.later([this, old, g = mapGen_] { if (g == mapGen_) freeSlots_.push_back(old); }); }
     s.slot = k; s.count = tmin((int)c.inst.size(), STATIC_CAP); s.used = dev_.frameNo(); slotOwner_[(size_t)k] = c.cy * cw_ + c.cx;
-    std::memcpy(statBuf_.map + (size_t)k * STATIC_CAP * sizeof(Inst), c.inst.data(), (size_t)s.count * sizeof(Inst));
+    if (s.count) std::memcpy(statBuf_.map + (size_t)k * STATIC_CAP * sizeof(Inst), c.inst.data(), (size_t)s.count * sizeof(Inst));
 }
 
 void Renderer::flushUploads(VkCommandBuffer cmd) {
     if (font.dirty0 < font.dirty1) {
         int h = font.dirty1 - font.dirty0; RingAlloc a = dev_.ring((u64)h * Font::SIZE, 16);
         if (a.p) { std::memcpy(a.p, &font.pix[(size_t)font.dirty0 * Font::SIZE], (size_t)h * Font::SIZE); transition(cmd, fontImg_, Use::CopyDst); VkBufferImageCopy bc{a.off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, font.dirty0, 0}, {(u32)Font::SIZE, (u32)h, 1}}; vkCmdCopyBufferToImage(cmd, dev_.cur().ring.h, fontImg_.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc); transition(cmd, fontImg_, Use::Sample); font.dirty0 = Font::SIZE; font.dirty1 = 0; }
+    }
+    if (!pics_.empty()) {                    // 画面の部品が使う小さな絵 (セーブの写真・世界の下見・タイムラプス)
+        transition(cmd, picImg_, Use::CopyDst); size_t k = 0;
+        for (; k < pics_.size(); k++) { const Pic& q = pics_[k]; const RingAlloc a = dev_.ring(q.px.size() * 4, 16); if (!a.p) break; std::memcpy(a.p, q.px.data(), q.px.size() * 4); const VkBufferImageCopy bc{a.off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {q.x, q.y, 0}, {(u32)q.w, (u32)q.h, 1}}; vkCmdCopyBufferToImage(cmd, dev_.cur().ring.h, picImg_.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc); }
+        transition(cmd, picImg_, Use::Sample); pics_.erase(pics_.begin(), pics_.begin() + (long)k);
     }
     if (!tile_) return;
     if (mapFresh_) {
@@ -406,7 +413,7 @@ void Renderer::bindGlobals(VkCommandBuffer cmd) {
     iv[5] = p.img[0].view; iv[6] = p.img[1].view; iv[7] = p.img[2].view; iv[8] = p.img[3].view; iv[9] = p.img[4].view; iv[10] = p.img[5].view; iv[11] = v(iconImg_, dummyArr_); iv[12] = fontImg_.view;
     iv[13] = v(tile_, dummyU_); iv[14] = v(aux_, dummy_); iv[15] = v(color_, dummy_); iv[16] = v(owner_, dummyU_); iv[17] = v(zmax_, dummy_); iv[18] = noise_.view;
     int last = shSc_.offset.x;  // 影の最終結果が入っている側
-    iv[19] = sw_[last & 1].view; iv[20] = ao_.view; iv[21] = light_.view; iv[25] = v(refl_, dummy_);
+    iv[19] = sw_[last & 1].view; iv[20] = ao_.view; iv[21] = light_.view; iv[25] = v(refl_, dummy_); iv[26] = picImg_.view;
     VkSampler sm[3] = {sNear_, sLin_, sRep_};
     VkWriteDescriptorSet w[BINDINGS]; VkDescriptorImageInfo ii[BINDINGS]{};
     for (u32 i = 0; i < BINDINGS; i++) {

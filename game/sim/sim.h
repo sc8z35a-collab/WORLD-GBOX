@@ -251,7 +251,7 @@ public:
     int moy() const { return (int)(tick / MONTH % YM); }                     // 0 = 春の初め
     int season() const { int s = ruleW[RU_SEASON]; return s ? s - 1 : moy() / 3; }
     f32 seasonF() const { int s = ruleW[RU_SEASON]; return s ? (f32)(s - 1) + .5f : std::fmod((f32)(tick % YEAR) / (YEAR / 4.f), 4.f); }
-    f32 dayF() const { return (f32)(tick % MONTH) / MONTH; }                 // 0 真夜中 .25 夜明け .5 正午 .75 日暮れ
+    f32 dayF() const { return (f32)((tick + MONTH * 3 / 10) % MONTH) / MONTH; }   // 0 真夜中 .25 夜明け .5 正午 .75 日暮れ。世界は朝から始まる
     f32 night() const;                                                       // 夜の深さ 0..1
     f32 lenK() const { return PACE_K[(int)pace]; }
     bool myTurn(int i) const { return (int)(tick % MONTH) == i % MONTH; }
