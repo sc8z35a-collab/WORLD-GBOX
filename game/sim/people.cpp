@@ -549,7 +549,7 @@ void Sim::damage(int i, f32 d, int cause, int byNation, int byPerson) {
     if (p.hp <= 0) {
         const int bed = p.city < 0 ? -1 : (p.home >= 0 && B[(size_t)p.home].done && !B[(size_t)p.home].burning ? p.home : C[(size_t)p.city].hall);
         if ((cause != CA_WAR && cause != CA_BEAST) || bed < 0 || p.at >= 0 || rule(RU_HEAL, p.nation, p.race) == 2
-            || !rng.chance(cause == CA_WAR ? .55f : .35f)) {
+            || !rng.chance((cause == CA_WAR ? .55f : .35f) + .03f * (f32)(C[(size_t)P[(size_t)i].city].level - 1))) {
             kill(i, cause, byNation, byPerson);
             return;
         }
@@ -844,7 +844,8 @@ void Sim::family(int i) {
     f32 r = .0240f * rd.fert * AGE_DEF[(int)age].birth * URBAN[c.level] * (x.kids >= 6 ? .4f : 1.f)
         * (c.fed < .95f ? .3f : clamp(.65f + .3f * c.foodMonths, .65f, 1.f)) * (c.eat < 1 ? .5f : 1.f);
     if (c.pop > c.beds) r *= .6f;
-    if (c.pop < 60) r *= 1.35f;                                  // 小さな村は子どもを大切にする
+    if (c.pop < 60) r *= 1.35f;                                                            // 小さな村は子どもを大切にする
+    if (c.peak > c.pop) r *= 1.f + .5f * clamp(.9f - (f32)c.pop / (f32)c.peak, 0.f, .6f);  // 災いや戦争のあとは、子どもが増える
     r *= clamp((1.f - (f32)pop / (f32)popCap) * 5.f, 0.f, 1.f);  // 上限の 8 割をこえたら、世界じゅう同じ割合でゆるやかに
     if (rng.chance(r)) birth(i, s);
 }
