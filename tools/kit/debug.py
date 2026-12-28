@@ -30,12 +30,19 @@ def sample(cmd: list[str], times: int, skip: float, env: dict | None = None, thr
             for block in re.split(r"\nThread \d+ ", out)[1:]:
                 if thread and thread not in block.split("\n", 1)[0]:
                     continue
-                names = [re.sub(r"\(.*|<.*", "", m).strip() for m in re.findall(r"^#\d+ +(?:0x[0-9a-f]+ in )?(.*)$", block, re.M)]
-                names = [x for x in names if x]
+                names, first = [], ""
+                for m in re.findall(r"^#\d+ +(?:0x[0-9a-f]+ in )?(.*)$", block, re.M):
+                    fn = re.sub(r"^gb::", "", re.split(r" \(|<", m, maxsplit=1)[0]).strip()
+                    at = re.search(r" at (?:\S*/)?([^/\s:]+):(\d+)$", m)
+                    if fn.startswith("operator") and at:            # 名前のない関数 (ラムダ) は、書いてある場所で呼ぶ
+                        fn = f"名なしの関数 {at[1]}:{at[2]}"
+                    if fn:
+                        first = first or (f"{fn}  ({at[1]}:{at[2]})" if at else fn)
+                        names.append(fn)
                 if not names or re.match(r"(__)?(futex|syscall|poll|epoll|clock_nanosleep|nanosleep|usleep|pthread_cond|ppoll|select|read|accept)", names[0]):
                     continue                                       # 待っているだけの流れは数えない
                 n += 1
-                here[names[0]] += 1
+                here[first] += 1
                 under.update(set(names))
     finally:
         p.kill()

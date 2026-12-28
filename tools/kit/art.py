@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import build, core
 from .core import CONF, ROOT, Fail, good, note, run, say, step, work
+from .form import essence
 
 SOURCES = ("tools/artgen/*", "game/art/art_ids.h", "engine/core/base.h")
 PACKS = {"atlas.gbp": "0", "atlas_hd.gbp": "1"}
@@ -33,13 +34,13 @@ SHEETS = {
 
 
 def stamp(*extra) -> str:
-    """絵の元になるファイル全部の指紋"""
+    """絵の元になるファイル全部の指紋。改行・空白・コメントだけを変えても、変わらない"""
     h = hashlib.sha256(json.dumps(extra, sort_keys=True).encode())
     for pat in SOURCES:
         for f in sorted(ROOT.glob(pat)):
             if f.is_file():
                 h.update(f.name.encode())
-                h.update(f.read_bytes())
+                h.update(essence(f.read_text(encoding="utf-8")).encode())
     return h.hexdigest()[:20]
 
 

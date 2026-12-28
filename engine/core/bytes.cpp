@@ -19,7 +19,8 @@ bool zunpack(const void* data, size_t n, std::vector<u8>& out) {
     if (n < 8) return false;
     u64 n64;
     std::memcpy(&n64, data, 8);
-    if (n64 > (1ull << 32) || n64 > (u64)(n - 8) * 1040 + 1024) return false;      // 縮め方の決まりで、1,032 倍より大きくはならない。うその大きさで、メモリを取りすぎない
+    if (n64 > (1ull << 32) || n64 > (u64)(n - 8) * 1040 + 1024)
+        return false;  // 縮め方の決まりで、1,032 倍より大きくはならない。うその大きさで、メモリを取りすぎない
     out.resize((size_t)n64);
     uLongf len = (uLongf)n64;
     int r = uncompress(out.data(), &len, (const Bytef*)data + 8, (uLong)(n - 8));

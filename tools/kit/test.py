@@ -130,6 +130,14 @@ def cmap(font: Path) -> set[int]:
     return have
 
 
+@case("form", "C++ の並べ方が、決まり (.clang-format) どおり")
+def _(c):
+    from . import form
+    odd = form.crooked(form.files())
+    need(not odd, "そろっていません: " + "・".join(str(f.relative_to(ROOT)) for f, _ in odd[:8]) + "  → tools/gbox format")
+    return "そろっている"
+
+
 @case("font", "文字: 画面に出る文字が、全部フォントに入っている (なければ ? になる)")
 def _(c):
     have, used = cmap(ROOT / CONF["assets"]["font"]), {}
@@ -185,7 +193,7 @@ def _(c):
 
 
 # ---------------------------------------------------------------- アプリ
-TOUR = "wait .6; shot 1title; tap 232 628; wait .6; shot 2new; tap 232 951; until; wait 1; shot 3play; tap 433 65; wait .6; shot 4menu; back; wait .3; power 雨; tap 232 500; wait .8; shot 5power; back; page 8; wait .5; shot 6world; back; speed 5; wait 1; pause; sleep .3; resume; wait .4; turn; wait .8; shot 7side; turn; wait .5; gone; wait .3; again; wait .5; shot 8again"
+TOUR = "ready; wait .6; shot 1title; tap 232 628; wait .6; shot 2new; tap 232 951; until; wait 1; shot 3play; tap 433 65; wait .6; shot 4menu; back; wait .3; power 恵みの雨; tap 232 500; wait .8; shot 5power; back; page 8; wait .5; shot 6world; back; speed 5; wait 1; pause; sleep .3; resume; wait .4; turn; wait .8; shot 7side; turn; wait .5; gone; wait .3; again; wait .5; shot 8again"
 PAGES = "wait .4; load; wait .6; " + "; ".join(f"page {k} -1; wait .22" for k in range(1, 31)) + "; shot page"
 
 
@@ -211,11 +219,17 @@ def _(c):
         need(code == 0, f"{w}: 終わりの番号 {code}\n" + play.tail(d / "log.txt", 14))
         lively(d / "page.png", w)
         return w
-    return "・".join(one(w) for w in CONF["worlds"])
+    for w in CONF["worlds"]:
+        play.world(w)                                                   # 先に作っておく
+    return "・".join(many([lambda w=w: one(w) for w in CONF["worlds"]]))
 
 
 @case("phone-gpu", "スマホと同じ圧縮の絵と、もう 1 つの描画部品 (SwiftShader) でも、同じように描ける", alone=True)
 def _(c):
+    try:
+        core.vulkan("swiftshader")
+    except Fail:
+        raise core.Skip("SwiftShader がありません (tools/gbox setup phone で入る)") from None
     code, d = play.app("test/phone-gpu", "ready; wait 6; shot title", gpu="swiftshader", size="350x756", dp=.75, timeout=500)
     need(code == 0, f"終わりの番号 {code}\n" + play.tail(d / "log.txt", 14))
     lively(d / "title.png", "題名")
@@ -283,12 +297,17 @@ def cmd_test(args) -> int:
     for which in ("unit", "sim", "play", "sound"):                      # 先に組み立てておく (試験の時間に混ぜない)
         build.program(which)
     core.rerun_with("PIL", "numpy")
-    t0, bad, lock = time.time(), [], threading.Lock()
+    t0, bad, skipped, lock = time.time(), [], [], threading.Lock()
 
     def one(c: Case):
         t = time.time()
         try:
             told, ok = c.fn(c), True
+        except core.Skip as x:
+            with lock:
+                skipped.append(c.name)
+                say(f"{paint('△', '33')} {c.name:10} とばしました: {x}")
+            return
         except Fail as x:
             told, ok = str(x), False
         except Exception:
@@ -304,7 +323,7 @@ def cmd_test(args) -> int:
             f.result()
     for c in alone:
         one(c)
-    say(f"\n{paint('全部よし', '32') if not bad else paint('おかしな所: ' + '・'.join(bad), '31')}  ({len(todo)} 種・{time.time() - t0:.0f} 秒・記録 {work('run/test')})")
+    say(f"\n{paint('全部よし', '32') if not bad else paint('おかしな所: ' + '・'.join(bad), '31')}{' (とばした物: ' + '・'.join(skipped) + ')' if skipped else ''}  ({len(todo)} 種・{time.time() - t0:.0f} 秒・記録 {work('run/test')})")
     return 1 if bad else 0
 
 

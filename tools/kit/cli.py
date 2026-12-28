@@ -5,15 +5,15 @@ import argparse
 import subprocess
 import sys
 
-from . import VERSION, apk, art, build, bundle, core, debug, look, phone, play, setup, sound, test
+from . import VERSION, apk, art, build, bundle, core, debug, form, look, phone, play, setup, sound, test, web
 from .core import Fail, paint, say
 
 GROUPS = [
     ("はじめに", ["doctor", "setup"]),
-    ("作る", ["build", "art", "sheet", "colors", "appicon", "apk", "key"]),
+    ("作る", ["build", "format", "art", "sheet", "colors", "appicon", "apk", "key"]),
     ("このパソコンで動かす", ["app", "shot", "sim", "worlds", "test"]),
     ("スマホで動かす", ["phone"]),
-    ("目と数字で確かめる", ["tile", "compare", "sound", "spec", "roll", "prof", "where"]),
+    ("目と数字で確かめる", ["tile", "compare", "sound", "spec", "roll", "prof", "where", "read"]),
     ("残す", ["bundle"]),
 ]
 
@@ -23,7 +23,7 @@ def parser() -> tuple[argparse.ArgumentParser, dict[str, str]]:
     p.add_argument("-h", "--help", action="store_true")
     p.add_argument("--version", action="version", version=f"GBOX の道具箱 {VERSION}")
     sub = p.add_subparsers(dest="command", metavar="道具")
-    for m in (setup, build, art, apk, play, test, phone, look, sound, debug, bundle):
+    for m in (setup, build, form, art, apk, play, test, phone, look, sound, debug, web, bundle):
         m.add(sub)
     return p, {a.dest: a.help or "" for a in sub._choices_actions}
 
@@ -50,6 +50,9 @@ def main(argv: list[str] | None = None) -> int:
         say(paint("× ", "31") + str(x))
         if x.hint:
             say(paint("→ ", "33") + x.hint)
+        return 1
+    except core.Skip as x:
+        say(paint("△ ", "33") + str(x))
         return 1
     except subprocess.CalledProcessError as x:
         say(paint("× ", "31") + str(x))

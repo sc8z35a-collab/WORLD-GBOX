@@ -17,9 +17,12 @@ public:
     int lanes() const { return workers() + 1; }  // fn に渡る lane 番号の上限
 
     // [0,count) を grain 個ずつ分割して並列実行。fn(begin, end, lane)
-    template <class F> void parallelFor(int count, int grain, F&& fn) {
+    template<class F> void parallelFor(int count, int grain, F&& fn) {
         if (count <= 0) return;
-        if (threads_.empty() || count <= grain) { fn(0, count, 0); return; }
+        if (threads_.empty() || count <= grain) {
+            fn(0, count, 0);
+            return;
+        }
         auto tramp = [](void* c, int b, int e, int lane) { (*(std::remove_reference_t<F>*)c)(b, e, lane); };
         dispatch(count, grain, tramp, (void*)&fn);
     }

@@ -6,26 +6,59 @@
 
 namespace gb {
 
-constexpr int ZONE = 4;             // 領土の単位 (タイル)
-constexpr int SEA0 = 100;          // 標準の海面
+constexpr int ZONE = 4;    // 領土の単位 (タイル)
+constexpr int SEA0 = 100;  // 標準の海面
 constexpr int H_HILL = 150, H_MOUNT = 188, H_PEAK = 224;
 
 enum class Biome : u8 {
-    Barren, Plain, Forest, Birch, Savanna, Jungle, Desert, RedDesert, Swamp, Tundra, Meadow, Autumn, Blossom,
-    Shroom, Crystal, Candy, Ember, Blight, Star, Bamboo, Gear, Redwood, Mangrove, Wisteria, Salt, Clover,
+    Barren,
+    Plain,
+    Forest,
+    Birch,
+    Savanna,
+    Jungle,
+    Desert,
+    RedDesert,
+    Swamp,
+    Tundra,
+    Meadow,
+    Autumn,
+    Blossom,
+    Shroom,
+    Crystal,
+    Candy,
+    Ember,
+    Blight,
+    Star,
+    Bamboo,
+    Gear,
+    Redwood,
+    Mangrove,
+    Wisteria,
+    Salt,
+    Clover,
     COUNT
 };
 constexpr int BIOMES = (int)Biome::COUNT;
 
-struct TreeW { art::Tree t; f32 w; };
-struct PropW { art::Prop p; f32 w; };
+struct TreeW {
+    art::Tree t;
+    f32 w;
+};
+struct PropW {
+    art::Prop p;
+    f32 w;
+};
 struct BiomeDef {
-    const char* key; const char* name; const char* note;
+    const char* key;
+    const char* name;
+    const char* note;
     art::Ground low, hill;
-    f32 temp, moist;           // 好む気候
-    f32 fertility;             // 農業の向き不向き
-    f32 treeD, propD;          // 木と小物の密度
-    std::vector<TreeW> trees; std::vector<PropW> props;
+    f32 temp, moist;   // 好む気候
+    f32 fertility;     // 農業の向き不向き
+    f32 treeD, propD;  // 木と小物の密度
+    std::vector<TreeW> trees;
+    std::vector<PropW> props;
     bool magic = false;
 };
 const BiomeDef& biomeDef(Biome b);
@@ -46,18 +79,25 @@ constexpr art::Prop propOf(u16 o) { return (art::Prop)(o - 512); }
 enum TileFlag : u8 { TF_ROAD = 1, TF_FARM = 2, TF_LAVA = 4, TF_ICE = 8, TF_BRIDGE = 16, TF_ASH = 32, TF_WALLED = 64 };
 
 struct GenParams {
-    int size = 384;                // 正方形の一辺 (32 の倍数)
+    int size = 384;  // 正方形の一辺 (32 の倍数)
     int tmpl = 0;
     u64 seed = 1;
     f32 sea = .5f, mountain = .5f, river = .5f, temp = .5f, moist = .5f, magic = .3f;
-    int civs = 4;                  // 初期の国の数 (0 = 無人)
+    int civs = 4;  // 初期の国の数 (0 = 無人)
     bool animals = true;
-    int like = 0;                 // 下見: この広さの世界の形を、小さな地図 (size) で作る
+    int like = 0;  // 下見: この広さの世界の形を、小さな地図 (size) で作る
 };
-struct TemplateDef { const char* name; const char* note; f32 sea; };
+struct TemplateDef {
+    const char* name;
+    const char* note;
+    f32 sea;
+};
 extern const TemplateDef TEMPLATES[];
 extern const int TEMPLATE_COUNT;
-struct SizeDef { const char* name; int size; };
+struct SizeDef {
+    const char* name;
+    int size;
+};
 extern const SizeDef SIZES[];
 extern const int SIZE_COUNT;
 
@@ -68,8 +108,8 @@ public:
     u64 seed = 1;
     std::vector<u8> height, biome, over, flags, fire, burn;
     std::vector<u16> obj;
-    std::vector<u32> occ;          // 建物番号+1
-    std::vector<u8> tdirty;        // チャンクの再構築フラグ (1 地面, 2 物体)
+    std::vector<u32> occ;    // 建物番号+1
+    std::vector<u8> tdirty;  // チャンクの再構築フラグ (1 地面, 2 物体)
 
     void alloc(int W, int H);
     void generate(const GenParams& p, JobSystem& js, const std::function<void(f32, const char*)>& prog);
@@ -83,18 +123,24 @@ public:
     bool hill(int i) const { return height[(size_t)i] >= H_HILL; }
     // 陸を歩けるか (浅い水は渡れる)
     bool land(int i) const { return !deep(i) && height[(size_t)i] < H_MOUNT && !(flags[(size_t)i] & TF_LAVA); }
-    int z16(int i) const { return water(i) ? 0 : ZT[height[(size_t)i]]; }   // 見た目の高さ (1/16 タイル)
+    int z16(int i) const { return water(i) ? 0 : ZT[height[(size_t)i]]; }  // 見た目の高さ (1/16 タイル)
     f32 z(int x, int y) const { return in(x, y) ? (f32)z16(at(x, y)) / 16.f : 0.f; }
     art::Ground groundOf(int i) const;
-    f32 tempAt(int x, int y) const;       // 0 (極寒) .. 1 (灼熱)。季節と時代は含まない
+    f32 tempAt(int x, int y) const;         // 0 (極寒) .. 1 (灼熱)。季節と時代は含まない
     void mark(int x, int y, u8 what = 3) {  // 見た目が変わったことを知らせる (境目は隣も)
-        int cx = x >> 5, cy = y >> 5; tdirty[(size_t)(cy * cw + cx)] |= what;
+        int cx = x >> 5, cy = y >> 5;
+        tdirty[(size_t)(cy * cw + cx)] |= what;
         int fx = x & 31, fy = y & 31;
-        if (fx < 3 && cx > 0) tdirty[(size_t)(cy * cw + cx - 1)] |= what; if (fx > 28 && cx + 1 < cw) tdirty[(size_t)(cy * cw + cx + 1)] |= what;
-        if (fy < 3 && cy > 0) tdirty[(size_t)((cy - 1) * cw + cx)] |= what; if (fy > 28 && cy + 1 < ch) tdirty[(size_t)((cy + 1) * cw + cx)] |= what;
+        if (fx < 3 && cx > 0) tdirty[(size_t)(cy * cw + cx - 1)] |= what;
+        if (fx > 28 && cx + 1 < cw) tdirty[(size_t)(cy * cw + cx + 1)] |= what;
+        if (fy < 3 && cy > 0) tdirty[(size_t)((cy - 1) * cw + cx)] |= what;
+        if (fy > 28 && cy + 1 < ch) tdirty[(size_t)((cy + 1) * cw + cx)] |= what;
     }
     void markI(int i, u8 what = 3) { mark(i % w, i / w, what); }
-    void setHeight(int i, int v) { height[(size_t)i] = (u8)clamp(v, 0, 255); markI(i); }
+    void setHeight(int i, int v) {
+        height[(size_t)i] = (u8)clamp(v, 0, 255);
+        markI(i);
+    }
     u16 randomPlant(int i, Rng& r, bool treeOnly = false) const;  // その土地に合う木か小物
     static u8 ZT[256];
     static void initTables();

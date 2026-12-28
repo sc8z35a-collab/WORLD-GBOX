@@ -42,11 +42,11 @@ void steps(Kit& k, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, int n, M m);
 void statue(Kit& k, f32 x, f32 y, f32 z, f32 s, M m);
 void battlement(Kit& k, f32 x0, f32 x1, f32 y, f32 z, M m);
 void jar(Kit& k, f32 x, f32 y, f32 s);
-void hideRack(Kit& k, f32 x, f32 y);                                           // 革・魚の干し台
+void hideRack(Kit& k, f32 x, f32 y);  // 革・魚の干し台
 void stairs(Kit& k, f32 x0, f32 x1, f32 y0, f32 y1, f32 z0, f32 z1);
 void antenna(Kit& k, f32 x, f32 y, f32 z, f32 h);
 void bicycle(Kit& k, f32 x, f32 y);
-void raceDeco(Kit& k, f32 x0, f32 x1, f32 y, f32 h);                             // 近代建築に残る種族の意匠
+void raceDeco(Kit& k, f32 x0, f32 x1, f32 y, f32 h);  // 近代建築に残る種族の意匠
 void mainRoof(Kit& k, f32 x0, f32 y0, f32 x1, f32 y1, f32 z, f32 h, bool gableFront, M gableWall);
 
 }  // namespace gb::vox

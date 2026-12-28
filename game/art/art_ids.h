@@ -49,9 +49,34 @@ constexpr int WONDERS = (int)Wonder::COUNT;
 
 // ---- 樹木 28 種 ----
 enum class Tree : u8 {
-    Oak, Pine, Birch, Palm, Acacia, Jungle, Willow, Cherry, Maple, Dead,
-    SnowPine, Cactus, Shroom, Crystal, Candy, Ember, Blight, Bamboo, Gear, Star,
-    Redwood, Baobab, Mangrove, Ginkgo, Cypress, Wisteria, Apple, Dragon,
+    Oak,
+    Pine,
+    Birch,
+    Palm,
+    Acacia,
+    Jungle,
+    Willow,
+    Cherry,
+    Maple,
+    Dead,
+    SnowPine,
+    Cactus,
+    Shroom,
+    Crystal,
+    Candy,
+    Ember,
+    Blight,
+    Bamboo,
+    Gear,
+    Star,
+    Redwood,
+    Baobab,
+    Mangrove,
+    Ginkgo,
+    Cypress,
+    Wisteria,
+    Apple,
+    Dragon,
     COUNT
 };
 constexpr int TREES = (int)Tree::COUNT;
@@ -59,19 +84,119 @@ constexpr int TREE_VARIANTS = 4;
 
 // ---- 小物 (前半 = 自然物 64 種、後半 = 人工物) ----
 enum class Prop : u8 {
-    BerryBush, BerryBushRipe, Bush, ThornBush, FlowerRed, FlowerYellow, FlowerBlue, FlowerWhite, FlowerPurple, Tulip,
-    Sunflower, RoseBush, GrassTuft, TallGrass, Fern, Reed, LilyPad, Clover, Aloe, PitcherPlant,
-    GlowPlant, MushroomSmall, MushroomCluster, Boulder0, Boulder1, Boulder2, MossRock, SandRock, RockArch, BasaltColumns,
-    SnowRock, IceRock, Stalagmite, Bones, Stump, Log, MossLog, Driftwood,
-    OreStone, OreCopper, OreIron, OreCoal, OreGold, OreGem, OreMythril, OreUranium,
-    CrystalShard, Obsidian, Coral0, Coral1, Coral2, Kelp, SeaRock, Shell, Geyser, HotSpring,
-    Nest, Hive, TermiteMound, Volcano, Tumbleweed, CandyRock, EmberVent, BlightPod,
+    BerryBush,
+    BerryBushRipe,
+    Bush,
+    ThornBush,
+    FlowerRed,
+    FlowerYellow,
+    FlowerBlue,
+    FlowerWhite,
+    FlowerPurple,
+    Tulip,
+    Sunflower,
+    RoseBush,
+    GrassTuft,
+    TallGrass,
+    Fern,
+    Reed,
+    LilyPad,
+    Clover,
+    Aloe,
+    PitcherPlant,
+    GlowPlant,
+    MushroomSmall,
+    MushroomCluster,
+    Boulder0,
+    Boulder1,
+    Boulder2,
+    MossRock,
+    SandRock,
+    RockArch,
+    BasaltColumns,
+    SnowRock,
+    IceRock,
+    Stalagmite,
+    Bones,
+    Stump,
+    Log,
+    MossLog,
+    Driftwood,
+    OreStone,
+    OreCopper,
+    OreIron,
+    OreCoal,
+    OreGold,
+    OreGem,
+    OreMythril,
+    OreUranium,
+    CrystalShard,
+    Obsidian,
+    Coral0,
+    Coral1,
+    Coral2,
+    Kelp,
+    SeaRock,
+    Shell,
+    Geyser,
+    HotSpring,
+    Nest,
+    Hive,
+    TermiteMound,
+    Volcano,
+    Tumbleweed,
+    CandyRock,
+    EmberVent,
+    BlightPod,
     NATURE_END,
-    Rubble0 = NATURE_END, Rubble1, Rubble2, RubbleBig, Grave, Campfire, Crate, Barrel, HayBale, Scarecrow,
-    Lamp0, Lamp1, Lamp2, Banner, Bench, Well, Scaffold, ScaffoldBig, Monolith, Portal,
-    Totem, Tornado0, Meteor, Statue, FlowerBed, Fountain, Stall, Cart, Signpost, Shrine,
-    Lantern, Hydrant, Vending, Billboard, TrafficLight, BusStop, HoloSign, Kiosk, Anvil, Dummy,
-    Cannon, CampTent, Flagpole, Woodpile, Laundry, SolarLamp, Bollard, TrashBin,
+    Rubble0 = NATURE_END,
+    Rubble1,
+    Rubble2,
+    RubbleBig,
+    Grave,
+    Campfire,
+    Crate,
+    Barrel,
+    HayBale,
+    Scarecrow,
+    Lamp0,
+    Lamp1,
+    Lamp2,
+    Banner,
+    Bench,
+    Well,
+    Scaffold,
+    ScaffoldBig,
+    Monolith,
+    Portal,
+    Totem,
+    Tornado0,
+    Meteor,
+    Statue,
+    FlowerBed,
+    Fountain,
+    Stall,
+    Cart,
+    Signpost,
+    Shrine,
+    Lantern,
+    Hydrant,
+    Vending,
+    Billboard,
+    TrafficLight,
+    BusStop,
+    HoloSign,
+    Kiosk,
+    Anvil,
+    Dummy,
+    Cannon,
+    CampTent,
+    Flagpole,
+    Woodpile,
+    Laundry,
+    SolarLamp,
+    Bollard,
+    TrashBin,
     COUNT
 };
 constexpr int PROPS = (int)Prop::COUNT;
@@ -83,18 +208,47 @@ constexpr int CROP_STAGES = 4;
 
 // ---- 住民 (体+服 / 髪 / 帽子 / 持ち物 / 背負い物 を重ねて描く) ----
 enum class Outfit : u8 {
-    ChildA, ChildB,                                  // 子ども (昔 / 近代)
-    Hide, Grass,                                     // 原始: 毛皮 / 草の服
-    Tunic, Dress, Noble,                             // 中世
-    Shirt, Suit, Coat,                               // 近代
-    Casual, Tech, HoloRobe,                          // 現代〜未来
-    Farmer, Miner, Builder, Smith, Fisher, Merchant, Scholar, Priest, Doctor, Cook, Guard,
-    Chief, King, President, Overseer,                // 統治者
-    Militia, Archer, Swordsman, Knight, Musketeer, Soldier, Exo, Mage, General,
+    ChildA,
+    ChildB,  // 子ども (昔 / 近代)
+    Hide,
+    Grass,  // 原始: 毛皮 / 草の服
+    Tunic,
+    Dress,
+    Noble,  // 中世
+    Shirt,
+    Suit,
+    Coat,  // 近代
+    Casual,
+    Tech,
+    HoloRobe,  // 現代〜未来
+    Farmer,
+    Miner,
+    Builder,
+    Smith,
+    Fisher,
+    Merchant,
+    Scholar,
+    Priest,
+    Doctor,
+    Cook,
+    Guard,
+    Chief,
+    King,
+    President,
+    Overseer,  // 統治者
+    Militia,
+    Archer,
+    Swordsman,
+    Knight,
+    Musketeer,
+    Soldier,
+    Exo,
+    Mage,
+    General,
     COUNT
 };
 constexpr int OUTFITS = (int)Outfit::COUNT;
-constexpr int SEXES = 2;  // 0 男 1 女
+constexpr int SEXES = 2;                 // 0 男 1 女
 enum class Dir : u8 { S, N, E, COUNT };  // W は E を左右反転
 constexpr int DIRS = 3;
 constexpr int UNIT_FRAMES = 8;  // 0 立ち, 1..4 歩き, 5..6 作業/攻撃, 7 倒れ
@@ -102,17 +256,83 @@ constexpr int HAIRS = 24;       // 種族ごとに 24 種 (後ろ 4 つはひげ
 constexpr int HAIR_BEARD = 20;
 
 enum class Hat : u8 {
-    Straw, Hood, Cap, Bandana, Feather, Turban, Beret, TopHat, Bowler, Fedora, Bonnet, ChefHat, NurseCap, HardHat, MinerLamp, FisherHat,
-    MortarBoard, Mitre, WizardHat, Crown, Tiara, SkullHelm, Circlet, LeatherCap, ChainCoif, KnightHelm, PlumeHelm, Tricorn, ArmyHelm, ExoHelm, Visor, Halo,
-    Headphones, Beanie, Glasses, FlowerCrown,
+    Straw,
+    Hood,
+    Cap,
+    Bandana,
+    Feather,
+    Turban,
+    Beret,
+    TopHat,
+    Bowler,
+    Fedora,
+    Bonnet,
+    ChefHat,
+    NurseCap,
+    HardHat,
+    MinerLamp,
+    FisherHat,
+    MortarBoard,
+    Mitre,
+    WizardHat,
+    Crown,
+    Tiara,
+    SkullHelm,
+    Circlet,
+    LeatherCap,
+    ChainCoif,
+    KnightHelm,
+    PlumeHelm,
+    Tricorn,
+    ArmyHelm,
+    ExoHelm,
+    Visor,
+    Halo,
+    Headphones,
+    Beanie,
+    Glasses,
+    FlowerCrown,
     COUNT
 };
 constexpr int HATS = (int)Hat::COUNT;
 
 enum class Held : u8 {
-    Club, Spear, Axe, Pickaxe, Hoe, Hammer, FishingRod, Basket, Torch, Staff, Sword, Shield, Bow, Halberd, Mace, Musket,
-    Rifle, LaserGun, Wand, Book, Mug, Pan, Syringe, Scythe, Wrench, Briefcase, Phone, Umbrella, Flag, Bag, Cane, Lute,
-    EnergyBlade, Tablet, Bucket, Flower,
+    Club,
+    Spear,
+    Axe,
+    Pickaxe,
+    Hoe,
+    Hammer,
+    FishingRod,
+    Basket,
+    Torch,
+    Staff,
+    Sword,
+    Shield,
+    Bow,
+    Halberd,
+    Mace,
+    Musket,
+    Rifle,
+    LaserGun,
+    Wand,
+    Book,
+    Mug,
+    Pan,
+    Syringe,
+    Scythe,
+    Wrench,
+    Briefcase,
+    Phone,
+    Umbrella,
+    Flag,
+    Bag,
+    Cane,
+    Lute,
+    EnergyBlade,
+    Tablet,
+    Bucket,
+    Flower,
     COUNT
 };
 constexpr int HELDS = (int)Held::COUNT;
@@ -124,18 +344,80 @@ constexpr int BACKS = (int)Back::COUNT;
 // ---- 動物・魔物 ----
 enum class Beast : u8 {
     // 草食・家畜
-    Rabbit, Deer, Boar, Sheep, Cow, Chicken, Horse, Goat, Elephant, Capybara, Camel, Panda, Pig, Giraffe, Zebra, Rhino,
+    Rabbit,
+    Deer,
+    Boar,
+    Sheep,
+    Cow,
+    Chicken,
+    Horse,
+    Goat,
+    Elephant,
+    Capybara,
+    Camel,
+    Panda,
+    Pig,
+    Giraffe,
+    Zebra,
+    Rhino,
     // 肉食
-    Wolf, Fox, Bear, Lion, Croc, Snake, Tiger, Hyena, Cat, Dog,
+    Wolf,
+    Fox,
+    Bear,
+    Lion,
+    Croc,
+    Snake,
+    Tiger,
+    Hyena,
+    Cat,
+    Dog,
     // 小型・水辺・空
-    Frog, Turtle, Crab, Penguin, Seal, Eagle, Crow, Butterfly, Bee, Duck, Monkey, Owl, Parrot,
+    Frog,
+    Turtle,
+    Crab,
+    Penguin,
+    Seal,
+    Eagle,
+    Crow,
+    Butterfly,
+    Bee,
+    Duck,
+    Monkey,
+    Owl,
+    Parrot,
     // 水中
-    Fish, Shark, Whale, Dolphin, Jelly, Squid,
+    Fish,
+    Shark,
+    Whale,
+    Dolphin,
+    Jelly,
+    Squid,
     // 魔物・精霊
-    Slime, Skeleton, Zombie, Ghost, Imp, Golem, IceGolem, Spider, Worm, Treant, Wisp, Lich, Seraph, Saucer, Alien, MechBeast,
-    Unicorn, Griffin, Kirin,
+    Slime,
+    Skeleton,
+    Zombie,
+    Ghost,
+    Imp,
+    Golem,
+    IceGolem,
+    Spider,
+    Worm,
+    Treant,
+    Wisp,
+    Lich,
+    Seraph,
+    Saucer,
+    Alien,
+    MechBeast,
+    Unicorn,
+    Griffin,
+    Kirin,
     // 巨大ボス
-    Dragon, Kraken, Phoenix, Colossus, Hydra,
+    Dragon,
+    Kraken,
+    Phoenix,
+    Colossus,
+    Hydra,
     COUNT
 };
 constexpr int BEASTS = (int)Beast::COUNT;
@@ -143,9 +425,32 @@ constexpr int BEAST_FRAMES = 6;  // 0..3 移動, 4..5 攻撃
 
 // ---- 乗り物 ----
 enum class Vehicle : u8 {
-    Raft, FishBoat, TradeShip, WarGalley, SteamShip, Battleship, Carrier, HoverShip, Submarine,
-    Cart, Car, Truck, Bus, Tank, HoverCar, HoverTank, Artillery, Catapult, Mech,
-    Airship, Fighter, Bomber, Helicopter, Drone, Rocket, Satellite,
+    Raft,
+    FishBoat,
+    TradeShip,
+    WarGalley,
+    SteamShip,
+    Battleship,
+    Carrier,
+    HoverShip,
+    Submarine,
+    Cart,
+    Car,
+    Truck,
+    Bus,
+    Tank,
+    HoverCar,
+    HoverTank,
+    Artillery,
+    Catapult,
+    Mech,
+    Airship,
+    Fighter,
+    Bomber,
+    Helicopter,
+    Drone,
+    Rocket,
+    Satellite,
     COUNT
 };
 constexpr int VEHICLES = (int)Vehicle::COUNT;
@@ -186,7 +491,9 @@ constexpr int sprProp(Prop p) { return PROP_BASE + (int)p; }
 constexpr int sprCrop(int c, int stage) { return CROP_BASE + c * CROP_STAGES + stage; }
 constexpr int sprVehicle(int v, int dir5) { return VEHICLE_BASE + v * VEHICLE_DIRS + dir5; }
 constexpr int sprBeast(int b, int dir, int frame) { return BEAST_BASE + (b * DIRS + dir) * BEAST_FRAMES + frame; }
-constexpr int sprBody(int race, int sex, int outfit, int dir, int frame) { return BODY_BASE + (((race * SEXES + sex) * OUTFITS + outfit) * DIRS + dir) * UNIT_FRAMES + frame; }
+constexpr int sprBody(int race, int sex, int outfit, int dir, int frame) {
+    return BODY_BASE + (((race * SEXES + sex) * OUTFITS + outfit) * DIRS + dir) * UNIT_FRAMES + frame;
+}
 constexpr int sprHair(int race, int style, int dir) { return HAIR_BASE + (race * HAIRS + style) * DIRS + dir; }
 constexpr int sprHat(int race, int hat, int dir) { return HAT_BASE + (race * HATS + hat) * DIRS + dir; }
 constexpr int sprHeld(int item, int dir, int pose) { return HELD_BASE + (item * DIRS + dir) * HELD_POSES + pose; }
@@ -194,25 +501,82 @@ constexpr int sprBack(int item, int dir) { return BACK_BASE + item * DIRS + dir;
 
 // ---- 画素の役割コード (テクスチャ C, R8_UINT) ----
 constexpr u8 CODE_NONE = 0;
-constexpr u8 CODE_DYE1 = 1;     // 1..7     個体ごとの染め色 1 (服・壁)
-constexpr u8 CODE_DYE2 = 8;     // 8..15    個体ごとの染め色 2 (差し色・屋根)
-constexpr u8 CODE_TEAM0 = 16;   // 16..79   国の主色 (強さ 0..63)
-constexpr u8 CODE_TEAM2 = 80;   // 80..95   国の副色
-constexpr u8 CODE_HAIR = 96;    // 96..103  髪・毛皮
-constexpr u8 CODE_SKIN = 104;   // 104..111 肌
-constexpr u8 CODE_LEAF = 112;   // 112..127 季節で変化する葉
-constexpr u8 CODE_EMIS = 128;   // 128..255 発光 (窓・ネオン)。下位7bit = 窓ごとの乱数
+constexpr u8 CODE_DYE1 = 1;    // 1..7     個体ごとの染め色 1 (服・壁)
+constexpr u8 CODE_DYE2 = 8;    // 8..15    個体ごとの染め色 2 (差し色・屋根)
+constexpr u8 CODE_TEAM0 = 16;  // 16..79   国の主色 (強さ 0..63)
+constexpr u8 CODE_TEAM2 = 80;  // 80..95   国の副色
+constexpr u8 CODE_HAIR = 96;   // 96..103  髪・毛皮
+constexpr u8 CODE_SKIN = 104;  // 104..111 肌
+constexpr u8 CODE_LEAF = 112;  // 112..127 季節で変化する葉
+constexpr u8 CODE_EMIS = 128;  // 128..255 発光 (窓・ネオン)。下位7bit = 窓ごとの乱数
 
 // ---- 地面素材 56 種 + 崖 8 種 (テクスチャ配列のレイヤー) ----
 enum class Ground : u8 {
-    Grass, Meadow, DryGrass, Clover, FlowerField, Moss, Forest, PineFloor, Autumn, Blossom,
-    Savanna, Jungle, Swamp, Tundra, Sand, WhiteSand, Desert, RedDesert, Salt, Soil,
-    Mud, Clay, Terracotta, Gravel, Pebble, Snow, SnowDrift, Ice, Glacier, Rock,
-    Mountain, Peak, Granite, Basalt, Limestone, Slate, Mycelium, Crystal, Candy, Ember,
-    Blight, Ash, Lava, Obsidian, Star, Farmland, Paddy, Dirt, Cobble, Paved,
-    BrickRoad, Boardwalk, Asphalt, Smart, Seabed, Reef,
+    Grass,
+    Meadow,
+    DryGrass,
+    Clover,
+    FlowerField,
+    Moss,
+    Forest,
+    PineFloor,
+    Autumn,
+    Blossom,
+    Savanna,
+    Jungle,
+    Swamp,
+    Tundra,
+    Sand,
+    WhiteSand,
+    Desert,
+    RedDesert,
+    Salt,
+    Soil,
+    Mud,
+    Clay,
+    Terracotta,
+    Gravel,
+    Pebble,
+    Snow,
+    SnowDrift,
+    Ice,
+    Glacier,
+    Rock,
+    Mountain,
+    Peak,
+    Granite,
+    Basalt,
+    Limestone,
+    Slate,
+    Mycelium,
+    Crystal,
+    Candy,
+    Ember,
+    Blight,
+    Ash,
+    Lava,
+    Obsidian,
+    Star,
+    Farmland,
+    Paddy,
+    Dirt,
+    Cobble,
+    Paved,
+    BrickRoad,
+    Boardwalk,
+    Asphalt,
+    Smart,
+    Seabed,
+    Reef,
     GROUND_END,
-    CliffRock = GROUND_END, CliffSoil, CliffSand, CliffClay, CliffIce, CliffDark, CliffCrystal, CliffCandy,
+    CliffRock = GROUND_END,
+    CliffSoil,
+    CliffSand,
+    CliffClay,
+    CliffIce,
+    CliffDark,
+    CliffCrystal,
+    CliffCandy,
     COUNT
 };
 constexpr int GROUNDS = (int)Ground::COUNT;
@@ -236,43 +600,58 @@ struct AtlasHeader {
     u32 magic = 0x41584247;  // "GBXA"
     u32 version = 2;
     u32 hd = 0;
-    u32 size = 2048;         // アトラス 1 枚の辺
+    u32 size = 2048;  // アトラス 1 枚の辺
     u32 layers = 0;
     u32 mips = 1;
     u32 sprites = 0;
-    u32 heightSize = 0;      // 俯瞰高さアトラスの辺 (1 枚)
-    u32 format = 0;          // 0 = RGBA8, 1 = ASTC
+    u32 heightSize = 0;  // 俯瞰高さアトラスの辺 (1 枚)
+    u32 format = 0;      // 0 = RGBA8, 1 = ASTC
     u32 blockA = 4, blockB = 4;
-    u32 sizeB = 2048;        // 法線アトラスの辺 (A と同じか半分)
-    u32 groundSize = 256;    // 地面素材 1 枚の辺
-    u32 groundTiles = 16;    // 地面素材 1 枚が覆うタイル数
+    u32 sizeB = 2048;      // 法線アトラスの辺 (A と同じか半分)
+    u32 groundSize = 256;  // 地面素材 1 枚の辺
+    u32 groundTiles = 16;  // 地面素材 1 枚が覆うタイル数
     u32 groundMips = 1;
     u32 reserved = 0;
 };
 static_assert(sizeof(AtlasHeader) == 64);
 
 // ---- 住民の骨格 (artgen と本体で同じ式を使い、髪・帽子・持ち物の位置を合わせる) ----
-struct BodyShape { f32 h, shoulder, hip, limb, head, headZ, bulk; };  // 身長, 肩幅/2, 腰幅/2, 手足の太さ, 頭の半径, 頭の縦比, 胴の厚み
+struct BodyShape {
+    f32 h, shoulder, hip, limb, head, headZ, bulk;
+};  // 身長, 肩幅/2, 腰幅/2, 手足の太さ, 頭の半径, 頭の縦比, 胴の厚み
 constexpr BodyShape bodyShape(int race, int sex, bool child) {
     constexpr BodyShape S[RACES] = {
         {1.00f, .165f, .120f, .052f, .162f, .92f, .105f},  // Huma
         {1.08f, .150f, .105f, .045f, .152f, .96f, .092f},  // Sylva
         {.80f, .200f, .160f, .066f, .172f, .90f, .140f},   // Gard
         {1.22f, .240f, .165f, .080f, .172f, .90f, .150f},  // Orga
-        {1.04f, .175f, .125f, .056f, .158f, .88f, .110f},   // Saura
+        {1.04f, .175f, .125f, .056f, .158f, .88f, .110f},  // Saura
         {.96f, .155f, .118f, .050f, .166f, .90f, .100f},   // Feria
         {1.02f, .155f, .112f, .048f, .156f, .95f, .096f},  // Nerea
-        {1.02f, .180f, .125f, .058f, .162f, .88f, .115f},   // Automa
+        {1.02f, .180f, .125f, .058f, .162f, .88f, .115f},  // Automa
     };
     BodyShape b = S[race];
-    if (sex == 1) { b.h *= .95f; b.shoulder *= .86f; b.hip *= 1.06f; b.limb *= .90f; b.bulk *= .90f; }
-    if (child) { b.h *= .66f; b.shoulder *= .70f; b.hip *= .72f; b.limb *= .82f; b.head *= .90f; b.bulk *= .78f; }
+    if (sex == 1) {
+        b.h *= .95f;
+        b.shoulder *= .86f;
+        b.hip *= 1.06f;
+        b.limb *= .90f;
+        b.bulk *= .90f;
+    }
+    if (child) {
+        b.h *= .66f;
+        b.shoulder *= .70f;
+        b.hip *= .72f;
+        b.limb *= .82f;
+        b.head *= .90f;
+        b.bulk *= .78f;
+    }
     return b;
 }
 struct Pose {
-    vec3 hip, chest, head;        // 中心
+    vec3 hip, chest, head;  // 中心
     vec3 handL, handR, elbL, elbR, footL, footR, kneeL, kneeR;
-    f32 lean = 0;                 // 前傾
+    f32 lean = 0;  // 前傾
     bool lying = false;
 };
 // dir: 0 S(手前向き) 1 N(奥向き) 2 E(右向き)。前方ベクトルに沿って手足を振る
@@ -283,7 +662,11 @@ inline Pose poseOf(int race, int sex, bool child, int dir, int frame) {
     vec3 rt = dir == 0 ? vec3{-1, 0, 0} : (dir == 1 ? vec3{1, 0, 0} : vec3{0, -1, 0});  // 本人から見た右手側
     Pose p;
     f32 sw = 0, bob = 0;
-    if (frame >= 1 && frame <= 4) { constexpr f32 S[4] = {1.f, .0f, -1.f, .0f}, B[4] = {-.012f, .022f, -.012f, .022f}; sw = S[frame - 1]; bob = B[frame - 1]; }
+    if (frame >= 1 && frame <= 4) {
+        constexpr f32 S[4] = {1.f, .0f, -1.f, .0f}, B[4] = {-.012f, .022f, -.012f, .022f};
+        sw = S[frame - 1];
+        bob = B[frame - 1];
+    }
     f32 step = b.h * .15f;
     p.lean = frame == 5 ? -.04f : (frame == 6 ? .09f : (frame >= 1 && frame <= 4 ? .025f : 0.f));
     p.hip = vec3{0, 0, legH + bob};
@@ -298,8 +681,14 @@ inline Pose poseOf(int race, int sex, bool child, int dir, int frame) {
     f32 arm = b.h * .27f;
     p.handL = shL + vec3{0, 0, -arm} + fw * (-step * .8f * sw) + rt * (-.02f);
     p.handR = shR + vec3{0, 0, -arm} + fw * (step * .8f * sw) + rt * .02f;
-    if (frame == 5) { p.handR = shR + vec3{0, 0, arm * .82f} + fw * (-.02f) + rt * .05f; p.handL = shL + fw * (arm * .6f) + vec3{0, 0, -arm * .35f}; }
-    if (frame == 6) { p.handR = shR + vec3{0, 0, -arm * .30f} + fw * (arm * .85f); p.handL = shL + fw * (arm * .3f) + vec3{0, 0, -arm * .7f}; }
+    if (frame == 5) {
+        p.handR = shR + vec3{0, 0, arm * .82f} + fw * (-.02f) + rt * .05f;
+        p.handL = shL + fw * (arm * .6f) + vec3{0, 0, -arm * .35f};
+    }
+    if (frame == 6) {
+        p.handR = shR + vec3{0, 0, -arm * .30f} + fw * (arm * .85f);
+        p.handL = shL + fw * (arm * .3f) + vec3{0, 0, -arm * .7f};
+    }
     p.elbL = lerp(shL, p.handL, .5f) + rt * (-.03f) + fw * -.015f;
     p.elbR = lerp(shR, p.handR, .5f) + rt * .03f + fw * -.015f;
     p.lying = frame == 7;

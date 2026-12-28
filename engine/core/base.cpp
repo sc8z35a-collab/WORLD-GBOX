@@ -14,12 +14,36 @@ Color hsv(f32 h, f32 s, f32 v) {
     f32 f = h - (f32)i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
     f32 r, g, b;
     switch (i) {
-        case 0: r = v; g = t; b = p; break;
-        case 1: r = q; g = v; b = p; break;
-        case 2: r = p; g = v; b = t; break;
-        case 3: r = p; g = q; b = v; break;
-        case 4: r = t; g = p; b = v; break;
-        default: r = v; g = p; b = q; break;
+        case 0:
+            r = v;
+            g = t;
+            b = p;
+            break;
+        case 1:
+            r = q;
+            g = v;
+            b = p;
+            break;
+        case 2:
+            r = p;
+            g = v;
+            b = t;
+            break;
+        case 3:
+            r = p;
+            g = q;
+            b = v;
+            break;
+        case 4:
+            r = t;
+            g = p;
+            b = v;
+            break;
+        default:
+            r = v;
+            g = p;
+            b = q;
+            break;
     }
     return {(int)(r * 255.f + .5f), (int)(g * 255.f + .5f), (int)(b * 255.f + .5f)};
 }
@@ -52,10 +76,12 @@ f32 fbm(f32 x, f32 y, u32 seed, int oct, f32 lac, f32 gain) {
     f32 s = 0, a = 1, n = 0;
     for (int i = 0; i < oct; i++) {
         s += gnoise(x, y, seed + (u32)i * 1013u) * a;
-        n += a; a *= gain;
+        n += a;
+        a *= gain;
         // 軸揃いの縞を避けるため回転しながら拡大
         f32 nx = (x * 0.8f - y * 0.6f) * lac + 17.3f, ny = (x * 0.6f + y * 0.8f) * lac - 9.1f;
-        x = nx; y = ny;
+        x = nx;
+        y = ny;
     }
     return s / n;
 }
@@ -64,13 +90,20 @@ f32 ridged(f32 x, f32 y, u32 seed, int oct) {
     f32 s = 0, a = .5f, prev = 1;
     for (int i = 0; i < oct; i++) {
         f32 n = 1.f - std::fabs(gnoise(x, y, seed + (u32)i * 733u));
-        n *= n; s += n * a * prev; prev = n; a *= .5f;
-        x = x * 2.03f + 5.2f; y = y * 2.03f + 1.3f;
+        n *= n;
+        s += n * a * prev;
+        prev = n;
+        a *= .5f;
+        x = x * 2.03f + 5.2f;
+        y = y * 2.03f + 1.3f;
     }
     return sat(s * 1.1f);
 }
 
-static GB_INLINE int wrapi(int v, int p) { v %= p; return v < 0 ? v + p : v; }
+static GB_INLINE int wrapi(int v, int p) {
+    v %= p;
+    return v < 0 ? v + p : v;
+}
 
 f32 vnoiseTile(f32 x, f32 y, int px, int py, u32 seed) {
     int ix = ifloor(x), iy = ifloor(y);
@@ -83,12 +116,17 @@ f32 fbmTile(f32 x, f32 y, int px, int py, u32 seed, int oct) {
     f32 s = 0, a = 1, n = 0;
     for (int i = 0; i < oct; i++) {
         s += vnoiseTile(x, y, px, py, seed + (u32)i * 911u) * a;
-        n += a; a *= .5f; x *= 2; y *= 2; px *= 2; py *= 2;
+        n += a;
+        a *= .5f;
+        x *= 2;
+        y *= 2;
+        px *= 2;
+        py *= 2;
     }
     return s / n;
 }
 
-template <class W> static Worley worleyImpl(f32 x, f32 y, u32 seed, W wrap) {
+template<class W> static Worley worleyImpl(f32 x, f32 y, u32 seed, W wrap) {
     int ix = ifloor(x), iy = ifloor(y);
     Worley w{1e9f, 1e9f, 0, {}};
     for (int j = -1; j <= 1; j++)
@@ -96,10 +134,16 @@ template <class W> static Worley worleyImpl(f32 x, f32 y, u32 seed, W wrap) {
             u32 h = wrap(ix + i, iy + j);
             f32 cx = (f32)(ix + i) + h01(h), cy = (f32)(iy + j) + h01(hash32(h ^ 0x5bd1e995u));
             f32 d = sq(cx - x) + sq(cy - y);
-            if (d < w.d1) { w.d2 = w.d1; w.d1 = d; w.id = h; w.center = {cx, cy}; }
-            else if (d < w.d2) w.d2 = d;
+            if (d < w.d1) {
+                w.d2 = w.d1;
+                w.d1 = d;
+                w.id = h;
+                w.center = {cx, cy};
+            } else if (d < w.d2)
+                w.d2 = d;
         }
-    w.d1 = std::sqrt(w.d1); w.d2 = std::sqrt(w.d2);
+    w.d1 = std::sqrt(w.d1);
+    w.d2 = std::sqrt(w.d2);
     return w;
 }
 Worley worley(f32 x, f32 y, u32 seed) {
@@ -119,11 +163,17 @@ static void vlog(int prio, const char* f, va_list ap) {
 #endif
 }
 void logf(const char* f, ...) {
-    va_list ap; va_start(ap, f); vlog(4, f, ap); va_end(ap);
+    va_list ap;
+    va_start(ap, f);
+    vlog(4, f, ap);
+    va_end(ap);
 }
 void fatal(const char* f, ...) {
     char buf[1024];
-    va_list ap; va_start(ap, f); std::vsnprintf(buf, sizeof buf, f, ap); va_end(ap);
+    va_list ap;
+    va_start(ap, f);
+    std::vsnprintf(buf, sizeof buf, f, ap);
+    va_end(ap);
 #ifdef __ANDROID__
     __android_log_assert("fatal", "GBOX", "%s", buf);
 #else
@@ -132,19 +182,27 @@ void fatal(const char* f, ...) {
 #endif
 }
 u64 nowNs() {
-    timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
     return (u64)t.tv_sec * 1000000000ULL + (u64)t.tv_nsec;
 }
 f64 nowSec() { return (f64)nowNs() * 1e-9; }
-f64 bootSec() { timespec t; clock_gettime(CLOCK_BOOTTIME, &t); return (f64)t.tv_sec + (f64)t.tv_nsec * 1e-9; }
+f64 bootSec() {
+    timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return (f64)t.tv_sec + (f64)t.tv_nsec * 1e-9;
+}
 std::string fmt(const char* f, ...) {
     char buf[512];
-    va_list ap; va_start(ap, f);
+    va_list ap;
+    va_start(ap, f);
     int n = std::vsnprintf(buf, sizeof buf, f, ap);
     va_end(ap);
     if (n < (int)sizeof buf) return std::string(buf, (size_t)tmax(n, 0));
     std::string s((size_t)n, 0);
-    va_start(ap, f); std::vsnprintf(s.data(), (size_t)n + 1, f, ap); va_end(ap);
+    va_start(ap, f);
+    std::vsnprintf(s.data(), (size_t)n + 1, f, ap);
+    va_end(ap);
     return s;
 }
 

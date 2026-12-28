@@ -94,10 +94,12 @@ def launch(cmd: list, env: dict, cwd: Path, log: Path, timeout: float) -> int:
     return code
 
 
-def app(name: str, script: str, where: str | None = None, size: str = "698x1512", dp: float = 1.5, kind: str = "host", gpu: str = "lavapipe", window: bool = False, validate: bool = False, wav: bool = False, timeout: float = 580, extra: list[str] = ()) -> tuple[int, Path]:
+def app(name: str, script: str, where: str | None = None, size: str = "698x1512", dp: float = 1.5, kind: str = "host", gpu: str = "lavapipe", window: bool = False, validate: bool = False, wav: bool = False, timeout: float = 580, extra: list[str] = (), keep: bool = False) -> tuple[int, Path]:
+    """アプリを台本どおりに動かす。keep でなければ、前の回のセーブと設定を片づけて、はじめて開いたときと同じにする"""
     d = work("run", name, make=True)
-    for f in d.glob("*.png"):
-        f.unlink()
+    for pat in ("*.png", *(() if keep else ("config.txt", "session.bin", "ops.bin", "*.gbs"))):
+        for f in d.glob(pat):
+            f.unlink()
     cmd = [build.program("play", kind), "--app", f"--dir={d}", f"--out={d}", f"--do={script}", f"--size={size}", f"--dp={dp}"]
     if where:
         cmd.append(f"--import={world(where)}")
@@ -113,7 +115,7 @@ def tail(log: Path, n: int = 8) -> str:
 def cmd_app(args) -> int:
     script = "; ".join(core.script(args.script))
     t = time.time()
-    code, d = app(args.name, script, args.world, args.size, args.dp, args.kind, args.gpu, args.window, args.validate, args.wav, args.timeout, args.extra)
+    code, d = app(args.name, script, args.world, args.size, args.dp, args.kind, args.gpu, args.window, args.validate, args.wav, args.timeout, args.extra, args.keep)
     say(tail(d / "log.txt", 30 if code else 8))
     shots = sorted(d.glob("*.png"))
     if args.tile and shots:
@@ -163,6 +165,7 @@ def add(sub):
     p.add_argument("--window", action="store_true", help="窓に出す道 (スワップチェーン) も通す")
     p.add_argument("--validate", action="store_true", help="Vulkan の使い方を検査する")
     p.add_argument("--wav", action="store_true", help="鳴った音も sound.wav に書き出す")
+    p.add_argument("--keep", action="store_true", help="前の回のセーブと設定を残して、その続きから始める")
     p.add_argument("--tile", type=int, metavar="列", help="写真を 1 枚 (all.png) に並べる")
     p.add_argument("--timeout", type=float, default=580)
     p.add_argument("extra", nargs="*", help="プログラムにそのまま渡す引数 (-- の後ろに書く)")

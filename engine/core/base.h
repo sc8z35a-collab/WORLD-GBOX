@@ -40,17 +40,20 @@ constexpr int CHUNK = 32;  // 地図の更新・描画の単位 (タイル)
 constexpr f32 PI = 3.14159265358979f;
 constexpr f32 TAU = 6.28318530717959f;
 
-template <class T> constexpr T tmin(T a, T b) { return a < b ? a : b; }
-template <class T> constexpr T tmax(T a, T b) { return a > b ? a : b; }
-template <class T> constexpr T clamp(T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }
+template<class T> constexpr T tmin(T a, T b) { return a < b ? a : b; }
+template<class T> constexpr T tmax(T a, T b) { return a > b ? a : b; }
+template<class T> constexpr T clamp(T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }
 constexpr f32 sat(f32 v) { return clamp(v, 0.f, 1.f); }
 constexpr f32 lerp(f32 a, f32 b, f32 t) { return a + (b - a) * t; }
 constexpr f32 smooth(f32 t) { return t * t * (3.f - 2.f * t); }
 constexpr f32 smoothstep(f32 a, f32 b, f32 v) { return smooth(sat((v - a) / (b - a))); }
 constexpr f32 remap(f32 v, f32 a, f32 b, f32 c, f32 d) { return c + (d - c) * sat((v - a) / (b - a)); }
-GB_INLINE int ifloor(f32 v) { int i = (int)v; return i - (v < (f32)i); }
+GB_INLINE int ifloor(f32 v) {
+    int i = (int)v;
+    return i - (v < (f32)i);
+}
 GB_INLINE f32 fract(f32 v) { return v - std::floor(v); }
-template <class T> constexpr T sq(T v) { return v * v; }
+template<class T> constexpr T sq(T v) { return v * v; }
 
 struct vec2 {
     f32 x = 0, y = 0;
@@ -64,9 +67,21 @@ struct vec2 {
     constexpr vec2 operator*(f32 s) const { return {x * s, y * s}; }
     constexpr vec2 operator/(f32 s) const { return {x / s, y / s}; }
     constexpr vec2 operator-() const { return {-x, -y}; }
-    vec2& operator+=(vec2 o) { x += o.x; y += o.y; return *this; }
-    vec2& operator-=(vec2 o) { x -= o.x; y -= o.y; return *this; }
-    vec2& operator*=(f32 s) { x *= s; y *= s; return *this; }
+    vec2& operator+=(vec2 o) {
+        x += o.x;
+        y += o.y;
+        return *this;
+    }
+    vec2& operator-=(vec2 o) {
+        x -= o.x;
+        y -= o.y;
+        return *this;
+    }
+    vec2& operator*=(f32 s) {
+        x *= s;
+        y *= s;
+        return *this;
+    }
     constexpr bool operator==(const vec2&) const = default;
 };
 struct vec3 {
@@ -81,8 +96,18 @@ struct vec3 {
     constexpr vec3 operator*(f32 s) const { return {x * s, y * s, z * s}; }
     constexpr vec3 operator/(f32 s) const { return {x / s, y / s, z / s}; }
     constexpr vec3 operator-() const { return {-x, -y, -z}; }
-    vec3& operator+=(vec3 o) { x += o.x; y += o.y; z += o.z; return *this; }
-    vec3& operator*=(f32 s) { x *= s; y *= s; z *= s; return *this; }
+    vec3& operator+=(vec3 o) {
+        x += o.x;
+        y += o.y;
+        z += o.z;
+        return *this;
+    }
+    vec3& operator*=(f32 s) {
+        x *= s;
+        y *= s;
+        z *= s;
+        return *this;
+    }
 };
 struct vec4 {
     f32 x = 0, y = 0, z = 0, w = 0;
@@ -108,8 +133,14 @@ constexpr f32 dot(vec3 a, vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 constexpr vec3 cross(vec3 a, vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 GB_INLINE f32 length(vec2 v) { return std::sqrt(dot(v, v)); }
 GB_INLINE f32 length(vec3 v) { return std::sqrt(dot(v, v)); }
-GB_INLINE vec2 normalize(vec2 v) { f32 l = length(v); return l > 1e-8f ? v / l : vec2{0, 0}; }
-GB_INLINE vec3 normalize(vec3 v) { f32 l = length(v); return l > 1e-8f ? v / l : vec3{0, 0, 1}; }
+GB_INLINE vec2 normalize(vec2 v) {
+    f32 l = length(v);
+    return l > 1e-8f ? v / l : vec2{0, 0};
+}
+GB_INLINE vec3 normalize(vec3 v) {
+    f32 l = length(v);
+    return l > 1e-8f ? v / l : vec3{0, 0, 1};
+}
 constexpr vec2 lerp(vec2 a, vec2 b, f32 t) { return a + (b - a) * t; }
 constexpr vec3 lerp(vec3 a, vec3 b, f32 t) { return a + (b - a) * t; }
 constexpr vec4 lerp(vec4 a, vec4 b, f32 t) { return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t), lerp(a.w, b.w, t)}; }
@@ -139,7 +170,11 @@ Color hsv(f32 h, f32 s, f32 v);
 
 // ---- ハッシュと乱数 ----
 constexpr u32 hash32(u32 x) {
-    x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
     return x;
 }
 constexpr u32 hash2(i32 x, i32 y, u32 seed = 0) { return hash32((u32)x * 0x9E3779B1U ^ hash32((u32)y * 0x85EBCA77U ^ seed)); }
@@ -147,7 +182,10 @@ constexpr u32 hash3(i32 x, i32 y, i32 z, u32 seed = 0) { return hash32((u32)z * 
 constexpr f32 h01(u32 h) { return (f32)(h >> 8) * (1.f / 16777216.f); }
 constexpr u64 hashStr(std::string_view s) {
     u64 h = 1469598103934665603ULL;
-    for (char c : s) { h ^= (u8)c; h *= 1099511628211ULL; }
+    for (char c : s) {
+        h ^= (u8)c;
+        h *= 1099511628211ULL;
+    }
     return h;
 }
 
@@ -155,7 +193,11 @@ struct Rng {
     u64 s = 0x853c49e6748fea9bULL;
     Rng() = default;
     explicit Rng(u64 seed) { reseed(seed); }
-    void reseed(u64 seed) { s = seed * 6364136223846793005ULL + 1442695040888963407ULL; next(); next(); }
+    void reseed(u64 seed) {
+        s = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+        next();
+        next();
+    }
     GB_INLINE u32 next() {
         u64 old = s;
         s = old * 6364136223846793005ULL + 1442695040888963407ULL;
@@ -171,17 +213,21 @@ struct Rng {
     f32 gauss() {  // 標準正規に近い三角和
         return (f() + f() + f() + f() + f() + f() - 3.f) * 1.4142f;
     }
-    template <class C> auto& pick(C& c) { return c[below((u32)c.size())]; }
+    template<class C> auto& pick(C& c) { return c[below((u32)c.size())]; }
 };
 
 // ---- ノイズ ----
-f32 vnoise(f32 x, f32 y, u32 seed);                                    // 0..1 値ノイズ
-f32 gnoise(f32 x, f32 y, u32 seed);                                    // -1..1 勾配ノイズ
-f32 fbm(f32 x, f32 y, u32 seed, int oct, f32 lac = 2.f, f32 gain = .5f); // -1..1 くらい
-f32 ridged(f32 x, f32 y, u32 seed, int oct);                           // 0..1
-f32 vnoiseTile(f32 x, f32 y, int px, int py, u32 seed);                // 周期付き 0..1
-f32 fbmTile(f32 x, f32 y, int px, int py, u32 seed, int oct);          // 周期付き 0..1
-struct Worley { f32 d1, d2; u32 id; vec2 center; };
+f32 vnoise(f32 x, f32 y, u32 seed);                                       // 0..1 値ノイズ
+f32 gnoise(f32 x, f32 y, u32 seed);                                       // -1..1 勾配ノイズ
+f32 fbm(f32 x, f32 y, u32 seed, int oct, f32 lac = 2.f, f32 gain = .5f);  // -1..1 くらい
+f32 ridged(f32 x, f32 y, u32 seed, int oct);                              // 0..1
+f32 vnoiseTile(f32 x, f32 y, int px, int py, u32 seed);                   // 周期付き 0..1
+f32 fbmTile(f32 x, f32 y, int px, int py, u32 seed, int oct);             // 周期付き 0..1
+struct Worley {
+    f32 d1, d2;
+    u32 id;
+    vec2 center;
+};
 Worley worley(f32 x, f32 y, u32 seed);
 Worley worleyTile(f32 x, f32 y, int px, int py, u32 seed);
 
@@ -189,12 +235,15 @@ Worley worleyTile(f32 x, f32 y, int px, int py, u32 seed);
 void logf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 f64 nowSec();
-f64 bootSec();                       // スマホが眠っている間も進む時計
+f64 bootSec();  // スマホが眠っている間も進む時計
 u64 nowNs();
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
 
-#define GB_CHECK(c, ...) do { if (GB_UNLIKELY(!(c))) ::gb::fatal(__VA_ARGS__); } while (0)
+#define GB_CHECK(c, ...) \
+    do { \
+        if (GB_UNLIKELY(!(c))) ::gb::fatal(__VA_ARGS__); \
+    } while (0)
 
-template <class E> constexpr int idx(E e) { return (int)e; }
+template<class E> constexpr int idx(E e) { return (int)e; }
 
 }  // namespace gb

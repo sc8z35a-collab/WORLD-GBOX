@@ -43,7 +43,10 @@ void JobSystem::dispatch(int count, int grain, Fn fn, void* ctx) {
     std::lock_guard call(callMutex_);
     {
         std::lock_guard l(m_);
-        fn_ = fn; ctx_ = ctx; count_ = count; grain_ = tmax(grain, 1);
+        fn_ = fn;
+        ctx_ = ctx;
+        count_ = count;
+        grain_ = tmax(grain, 1);
         next_.store(0, std::memory_order_relaxed);
         active_ = (int)threads_.size();
         gen_++;

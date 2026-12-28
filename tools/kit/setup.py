@@ -26,7 +26,7 @@ BASE = "https://dl.google.com/android/repository/"
 LISTS = {"": "repository2-3.xml", "system-images;": "sys-img/{tag}/sys-img2-5.xml"}
 
 APT = {                                     # Ubuntu 24.04 の名前
-    "host": "clang cmake ninja-build gdb zlib1g-dev libvulkan-dev vulkan-tools vulkan-validationlayers vulkan-utility-libraries-dev glslc glslang-tools spirv-tools",
+    "host": "clang clang-format cmake ninja-build gdb zlib1g-dev libvulkan-dev vulkan-tools vulkan-validationlayers vulkan-utility-libraries-dev glslc glslang-tools spirv-tools",
     "check": "libclang-rt-{clang}-dev",     # メモリや流れの検査 (ASan ・ TSan)
     "android": "openjdk-21-jdk-headless unzip",
     "phone": "libx11-6 libbsd0 unzip",
@@ -75,7 +75,7 @@ def kvm() -> bool:
 def checks() -> dict[str, list[tuple[str, str, str]]]:
     """(名前, 見つかった版, 足りないときの言葉) を、まとまりごとに返す。版が空なら、足りない"""
     out: dict[str, list[tuple[str, str, str]]] = {}
-    out["host"] = [(n, version_of([n, *a]), "") for n, a in (("clang", ["--version"]), ("cmake", ["--version"]), ("ninja", ["--version"]), ("gdb", ["--version"]), ("glslc", ["--version"]))]
+    out["host"] = [(n, version_of([n, *a]), "") for n, a in (("clang", ["--version"]), ("clang-format", ["--version"]), ("cmake", ["--version"]), ("ninja", ["--version"]), ("gdb", ["--version"]), ("glslc", ["--version"]))]
     header = any(Path(p, "vulkan/vulkan.h").exists() for p in ("/usr/include", "/usr/local/include", os.environ.get("VULKAN_SDK", "/nowhere") + "/include"))
     out["host"].append(("Vulkan のヘッダー", "あり" if header else "", ""))
     layer = any(Path("/usr/share/vulkan/explicit_layer.d").glob("*validation*")) if Path("/usr/share/vulkan/explicit_layer.d").exists() else False

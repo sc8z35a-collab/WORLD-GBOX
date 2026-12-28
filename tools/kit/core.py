@@ -30,6 +30,10 @@ class Doc(argparse.RawDescriptionHelpFormatter):
     """--help で、説明の改行をそのまま出す"""
 
 
+class Skip(Exception):
+    """この機械では試せない (壊れているのではない)"""
+
+
 class Fail(Exception):
     """続けられないとき。message は何が起きたか、hint は次にどうすればよいか"""
 
