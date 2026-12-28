@@ -168,20 +168,20 @@ void App::setSpeed(int s) { paused_ = s <= 0; if (s > 0 && s != speed_) { speed_
 
 // ------------------------------------------------------------ 世界に入る・離れる・戻る
 void App::enter() {
-    scr_ = Scr::Play; wantPlay_ = false; mine_ = true; stack_.clear(); paused_ = false; touched_ = now_; flying_ = false; setSpeed(speed_); snd(Snd::Open); if (!tidy_.empty()) { host_.save(SK_AUTO, 0, true); tidy_.clear(); }   // 取りこんだファイルは消えることがあるので、すぐ自分のセーブを作って続きの元にする
+    logf("遊び始めました"); scr_ = Scr::Play; wantPlay_ = false; mine_ = true; stack_.clear(); paused_ = false; touched_ = now_; flying_ = false; setSpeed(speed_); snd(Snd::Open); if (!tidy_.empty()) { host_.save(SK_AUTO, 0, true); tidy_.clear(); }   // 取りこんだファイルは消えることがあるので、すぐ自分のセーブを作って続きの元にする
     if (!resuming_) return; resuming_ = false; const i64 n = cfg_.away ? missed() : 0; if (n <= 600) return; const std::string yr = fmt("%.1f 年", (f64)n / YEAR);
     if (stopped_) { confirm("留守の間の分", "この世界は、途中で止められていました。止まっていた間の " + yr + "ぶんを、速く進めて追いつきますか？", "追いつく", [this, n] { host_.owe(n); }); conf_.no = "止まった所から"; }   // 自分で止めたときは、勝手に進めない
     else { host_.owe(n); toast("留守の間の " + yr + "ぶんを、速く進めて追いつきます", "clock", 0, 6); }
 }
 bool App::pause(bool brief) {
     cancel(); sound_.mix.open(false); if (dirtyCfg_) { cfg_.save(cfgPath_); dirtyCfg_ = false; } if (away_) return true; if (scr_ != Scr::Play || st_.phase != Phase::Ready) { host_.speed(0); return false; } awayYear_ = view_.now() ? view_.now()->year : 0; awayAt_ = nowSec(); if (steer_) unfollow(); host_.save(SK_AWAY, 1, true);
-    if (cfg_.away && !paused_ && !brief) { away_ = true; host_.away(true, low_ ? 1 : cfg_.awaySpeed); return true; } host_.speed(0); return false;
+    if (cfg_.away && !paused_ && !brief) { away_ = true; host_.away(true, low_ ? 1 : cfg_.awaySpeed); logf("画面を離れました: 計算は続けます"); return true; } logf("画面を離れました: 計算は止めます"); host_.speed(0); return false;
 }
-void App::halt() { if (!away_) return; away_ = false; paused_ = true; host_.speed(0); host_.away(false); host_.save(SK_AUTO, 0, true); }
+void App::halt() { if (!away_) return; logf("知らせの「止める」で、計算を止めました"); away_ = false; paused_ = true; host_.speed(0); host_.away(false); host_.save(SK_AUTO, 0, true); }
 void App::battery(int pct, bool charging) {                             // 残り 15% から 1 倍、残り 5% からは 1 分ごとにセーブ
     const bool low = !charging && pct <= 15; if (low != low_) { low_ = low; if (away_) host_.away(true, low ? 1 : cfg_.awaySpeed); } host_.autoSec = !charging && pct <= 5 ? 60 : cfg_.autoMin * 60;
 }
-void App::resume() { touched_ = now_ = nowSec(); sound_.mix.open(true); if (away_) { away_ = false; host_.away(false); leaving_ = true; if (!cfg_.knowAway && p_.phone) { stack_.clear(); push({Sheet::Guide, {}}); } } if (scr_ == Scr::Play) host_.speed(paused_ ? 0 : speed_); else host_.speed(mine_ ? 0 : 1); }
+void App::resume() { logf("画面へ戻りました"); touched_ = now_ = nowSec(); sound_.mix.open(true); if (away_) { away_ = false; host_.away(false); leaving_ = true; if (!cfg_.knowAway && p_.phone) { stack_.clear(); push({Sheet::Guide, {}}); } } if (scr_ == Scr::Play) host_.speed(paused_ ? 0 : speed_); else host_.speed(mine_ ? 0 : 1); }
 void App::quit(f64 sec) { if (dirtyCfg_) cfg_.save(cfgPath_); if (scr_ == Scr::Play && st_.phase == Phase::Ready) { host_.away(false); host_.save(SK_AWAY, 1, true); host_.flushSaves(sec); } host_.stop(); }
 
 // ------------------------------------------------------------ 計算の流れからの受けとり

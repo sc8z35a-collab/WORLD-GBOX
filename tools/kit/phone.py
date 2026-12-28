@@ -6,7 +6,8 @@
   tools/gbox phone log                       アプリの記録を見る
   tools/gbox phone stop
 
-台本の言葉 (; で区切る。場所は画素)
+台本の言葉 (; か行で区切る。# から後ろは説明。場所は画素)
+  dp                           これから後の場所を、画素ではなく dp で書く (tools/gbox app の台本と同じ数字になる)
   open / close / kill          アプリを開く / 完全に止める / 裏にいるときだけ片づけさせる
   wait 秒                      待つ
   until 文字 [秒]              記録にその文字 (正規表現) が出るまで待つ (既定 120 秒)
@@ -133,6 +134,7 @@ class Phone:
         self.exe = str(sdk_part("platform-tools", "adb", setup="phone"))
         self.virtual = serial.startswith("emulator-")
         self.since = ""
+        self.dp = 1.0                              # 台本の場所に掛ける数
 
     # ---- 下の道具
     def adb(self, *args, timeout: float = 120, check: bool = True) -> str:
@@ -286,8 +288,8 @@ class Phone:
     def play(self, script: str, out: Path):
         out.mkdir(parents=True, exist_ok=True)
         self.begin()
-        t0 = time.time()
-        for line in filter(None, (s.strip() for s in re.split(r"[;\n]", script))):
+        self.dp, t0 = 1.0, time.time()
+        for line in core.script(script):
             op, *a = shlex.split(line)
             t = time.time()
             try:
@@ -305,8 +307,14 @@ class Phone:
 
     def act(self, op: str, a: list[str], out: Path) -> str | None:
         num = [float(v) if re.fullmatch(r"-?\d+(\.\d+)?", v) else v for v in a]
+        if op in ("tap", "long", "drag", "pinch"):
+            num = [v * self.dp if k < (2 if op in ("tap", "long") else 4) else v for k, v in enumerate(num)]
         pkg = APP["package"]
         match op:
+            case "dp":
+                m = re.findall(r"density: (\d+)", self.sh("wm density", timeout=60))
+                self.dp = int(m[-1]) / 160 if m else 1.0
+                return f"1 dp = {self.dp:.3f} 画素"
             case "open":
                 return self.open()
             case "close":
@@ -505,8 +513,7 @@ def cmd_install(args) -> int:
 
 def cmd_do(args) -> int:
     out = (args.out or work("run", "phone", make=True)).resolve()
-    script = Path(args.script).read_text(encoding="utf-8") if len(args.script) < 200 and Path(args.script).is_file() else args.script
-    pick(args).play(script, out)
+    pick(args).play(args.script, out)
     good(f"写真と記録: {out}")
     return 0
 

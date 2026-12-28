@@ -114,6 +114,9 @@ def assets(kind: str = "raw") -> Path:
 # ---------------------------------------------------------------- 命令
 def cmd_art(args) -> int:
     t = time.time()
+    if args.key:
+        say(stamp(ASTC))
+        return 0
     if args.check:
         old = stale()
         if old:
@@ -175,6 +178,7 @@ def add(sub):
     p.add_argument("--only", action="append", choices=["icons.gbi", *PACKS], help="これだけを描く (何度でも)")
     p.add_argument("--force", action="store_true", help="変わっていなくても描き直す")
     p.add_argument("--check", action="store_true", help="古い絵がないかだけを調べる")
+    p.add_argument("--key", action="store_true", help="絵の元の指紋だけを出す (同じなら、描いた絵を使い回せる)")
     p.set_defaults(run=cmd_art)
     p = sub.add_parser("sheet", help="絵の見本を 1 枚に並べる", description="絵のエンジンから直接描いて、一覧にします。\n\n" + "\n".join(f"  {k:8} {v}" for k, v in SHEETS.items()), formatter_class=core.Doc)
     p.add_argument("kind", choices=list(SHEETS), metavar="種類")

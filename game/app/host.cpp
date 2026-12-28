@@ -127,7 +127,7 @@ void Host::roll() {                                                      // タ�
     const Sim& s = *sim_; auto f = std::make_shared<Film>(); f->world = worldNo_; f->w = s.w.w; f->h = s.w.h; f->name = s.worldName; f->frames = s.log.lapse; for (const LogRec& r : s.log.rec) if (r.big >= 4) f->caps.push_back({r.month / YM, s.log.text(r), LK_ICON[r.kind]}); std::lock_guard l(m_); out_.film = std::move(f);
 }
 void Host::ready(bool fresh) {
-    Sim& s = *sim_; feed_.attach(&s); have_ = true; worldNo_++; seen_ = s.log.next; wrote_ = s.done.size(); lastAuto_ = lastBeat_ = nowSec(); view_ = {}; lastNews_.clear(); (void)fresh;
+    Sim& s = *sim_; feed_.attach(&s); have_ = true; worldNo_++; seen_ = s.log.next; wrote_ = s.done.size(); lastAuto_ = lastBeat_ = nowSec(); view_ = {}; lastNews_.clear(); logf("世界を用意しました: %dx%d・%lld 年・%d 人%s", s.w.w, s.w.h, (long long)(s.tick / YEAR), s.pop, fresh ? "・新しい世界" : "");
     std::lock_guard l(m_); out_.snaps.clear(); out_.fresh.clear(); out_.doc = nullptr; Status& t = out_.st; t.phase = Phase::Ready; t.progress = 1; t.note.clear(); t.name = s.worldName; t.w = s.w.w; t.h = s.w.h; t.world = worldNo_; t.debt = 0;
 }
 
@@ -172,7 +172,7 @@ void Host::writer() {
     for (;;) {
         Write q; { std::unique_lock l(m_); writing_ = false; wcv_.wait(l, [&] { return !writes_.empty() || (quit_ && !th_.joinable()) || quit_; }); if (writes_.empty()) return; q = std::move(writes_.front()); writes_.pop_front(); writing_ = true; }
         if (q.main) {
-            if (!q.raw.empty()) { std::string err; if (!writeSave(q.s, q.raw, err)) { tell(Notice::Error, err); continue; } if (!q.quiet) tell(Notice::Saved, "保存しました"); }
+            if (!q.raw.empty()) { std::string err; if (!writeSave(q.s, q.raw, err)) { logf("セーブできません: %s", err.c_str()); tell(Notice::Error, err); continue; } logf("セーブしました: %s・%.1f MB", q.s.path.substr(q.s.path.find_last_of('/') + 1).c_str(), (f64)q.raw.size() / 1e6); if (!q.quiet) tell(Notice::Saved, "保存しました"); }
             base = q.s.path; name = q.s.name; tick = tmax(tick, q.s.tick); if (!q.raw.empty()) tick = q.s.tick; when = wall(); mark(); writeFile(dir_ + "/ops.bin", q.ops.data(), q.ops.size());   // 新しいセーブより前の操作は、もういらない
         } else if (q.s.slot < 0) {
             const int fd = ::open((dir_ + "/ops.bin").c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600); if (fd >= 0) { if (::write(fd, q.ops.data(), q.ops.size()) != (ssize_t)q.ops.size()) logf("操作の記録を書けませんでした"); ::fdatasync(fd); ::close(fd); }

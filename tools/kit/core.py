@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -192,8 +193,12 @@ def run(cmd, log: str | Path | None = None, env: dict | None = None, cwd: Path |
     return subprocess.CompletedProcess(cmd, code, out, "")
 
 
-def newest(paths) -> float:
-    return max((p.stat().st_mtime for p in paths if p.is_file()), default=0.0)
+def script(text: str) -> list[str]:
+    """台本 (文字、または台本を書いたファイルの場所) を、1 つずつの命令に分ける。 # から後ろは説明"""
+    if len(text) < 200 and "\n" not in text and Path(text).is_file():
+        text = Path(text).read_text(encoding="utf-8")
+    text = re.sub(r"(^|\s)#.*$", "", text, flags=re.M)
+    return [s.strip() for s in re.split(r"[;\n]", text) if s.strip()]
 
 
 def in_repo(p: Path) -> bool:

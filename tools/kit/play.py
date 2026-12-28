@@ -25,7 +25,7 @@ APP_HELP = """アプリ全体を、画面なしで台本どおりに動かす。
 
   tools/gbox app demo "wait 1; load; wait 1; tap 433 65; wait 1; shot menu" --world lv5
 
-台本の言葉 (; で区切る。場所は dp。画面は 465x1008 dp が基準)
+台本の言葉 (; か行で区切る。# から後ろは説明。場所は dp。画面は 465x1008 dp が基準)
   wait 秒 | until | ready                 待つ / 世界ができて遊べるまで / 絵の読みこみが終わるまで
   tap x y | long x y | drag x y x y [秒] | pinch x y 幅 幅 | back
   load                                    --world の世界を開く
@@ -111,7 +111,7 @@ def tail(log: Path, n: int = 8) -> str:
 
 # ---------------------------------------------------------------- 命令
 def cmd_app(args) -> int:
-    script = Path(args.script).read_text(encoding="utf-8").replace("\n", ";") if len(args.script) < 200 and Path(args.script).is_file() else args.script
+    script = "; ".join(core.script(args.script))
     t = time.time()
     code, d = app(args.name, script, args.world, args.size, args.dp, args.kind, args.gpu, args.window, args.validate, args.wav, args.timeout, args.extra)
     say(tail(d / "log.txt", 30 if code else 8))

@@ -1,0 +1,146 @@
+# 送るたびに、GitHub の機械で、絵を描き、試験をして、APK を作り、仮想スマホで動かす。
+# 中身は全部 tools/gbox の命令なので、手元でも同じことができる (docs/tools/README.md)。
+name: 試験と APK
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore: ["docs/**", "**.md", ".claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_COLOR: "0"
+
+jobs:
+  art:
+    name: 絵を描く
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: key
+        run: echo "key=art-$(tools/gbox art --key)" >> "$GITHUB_OUTPUT"
+      - id: have
+        uses: actions/cache@v5
+        with:
+          path: build/art
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: tools/gbox setup host art
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: tools/gbox art
+
+  test:
+    name: 試験 (${{ matrix.name }})
+    needs: art
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: パソコン, os: ubuntu-24.04 }
+          - { name: ARM, os: ubuntu-24.04-arm }        # スマホと同じ ARM の命令で動かす
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache/restore@v5
+        with:
+          path: build/art
+          key: ${{ needs.art.outputs.key }}
+          fail-on-cache-miss: true
+      - run: tools/gbox setup host check art
+      - run: tools/gbox doctor || true
+      - run: tools/gbox test
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-${{ matrix.os }}
+          path: |
+            build/run/test/**/*.txt
+            build/run/test/**/*.png
+            build/log
+          retention-days: 14
+
+  apk:
+    name: APK (${{ matrix.abi }})
+    needs: art
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GBOX_KEY_FILE: ${{ secrets.GBOX_KEY_FILE }}      # 配る版の鍵 (base64)。なければ試し用の鍵になる
+      GBOX_KEY_PASS: ${{ secrets.GBOX_KEY_PASS }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache/restore@v5
+        with:
+          path: build/art
+          key: ${{ needs.art.outputs.key }}
+          fail-on-cache-miss: true
+      - run: tools/gbox setup host android --accept-license
+      - name: 配る版の鍵を、この機械の中にだけ置く
+        if: env.GBOX_KEY_FILE != '' && matrix.abi == 'arm64-v8a'
+        run: |
+          mkdir -p "$RUNNER_TEMP/key" && chmod 700 "$RUNNER_TEMP/key"
+          printf %s "$GBOX_KEY_FILE" | base64 -d > "$RUNNER_TEMP/key/world.jks"
+          echo "GBOX_KEY=$RUNNER_TEMP/key/world.jks" >> "$GITHUB_ENV"
+      - run: tools/gbox apk --abi ${{ matrix.abi }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: apk-${{ matrix.abi }}
+          path: out/*.apk
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        with:
+          name: symbols-${{ matrix.abi }}              # 落ちた場所を調べるための記号
+          path: out/symbols
+          retention-days: 30
+
+  phone:
+    name: 仮想スマホ
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: 仮想化を使えるようにする
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: tools/gbox setup phone --accept-license
+      - uses: actions/download-artifact@v6
+        with:
+          name: apk-x86_64
+          path: out
+      - run: tools/gbox phone start
+      - run: tools/gbox phone install out/*x86_64.apk
+      - run: tools/gbox phone sh setprop debug.gbox.trace 1
+      - run: tools/gbox phone do tools/tours/phone-first.txt --out build/run/phone
+      - if: always()
+        run: |
+          tools/gbox phone facts || true
+          tools/gbox phone log -n 400 | tee build/run/phone/app.txt || true
+          tools/gbox phone log --crash | tee build/run/phone/crash.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: phone
+          path: |
+            build/run/phone
+            build/phone/gbox.log
+          retention-days: 14
