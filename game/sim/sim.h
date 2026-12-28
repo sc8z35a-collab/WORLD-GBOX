@@ -914,6 +914,8 @@ public:
     struct Perf {
         f32 people = 0, monthly = 0, animals = 0, city = 0, nation = 0, env = 0, path = 0, total = 0;
         int out = 0, paths = 0;
+        f32 worst = 0, part[7] = {};  // 一番重かった回と、その内訳 (順は step() のとおり)
+        i64 worstAt = 0;
         u32 slain[art::BEASTS] = {};
     } perf;
     Paths* paths = nullptr;

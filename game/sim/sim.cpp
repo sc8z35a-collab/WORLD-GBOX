@@ -163,14 +163,18 @@ void Sim::flush() {
 }
 void Sim::step() {
     const f64 t0 = nowSec();
-    f64 a = t0;
+    f64 a = t0, rest = 0;
+    f32 part[7] = {};
+    int at = 0;
     auto lap = [&](f32& to) {
         const f64 b = nowSec();
+        part[at++] = (f32)((b - a) * 1000.);
         to = to * .95f + (f32)((b - a) * 1000.) * .05f;
         a = b;
         if (yield) {
             yield();
             a = nowSec();
+            rest += a - b;
         }
     };
     flush();
@@ -206,7 +210,13 @@ void Sim::step() {
     doPaths();
     tick++;
     lap(perf.path);
-    perf.total = perf.total * .95f + (f32)((nowSec() - t0) * 1000.) * .05f;
+    const f32 ms = (f32)((nowSec() - t0 - rest) * 1000.);
+    perf.total = perf.total * .95f + ms * .05f;
+    if (ms > perf.worst) {
+        perf.worst = ms;
+        perf.worstAt = tick - 1;
+        std::copy(std::begin(part), std::end(part), perf.part);
+    }
 }
 
 // ------------------------------------------------------------ ルール

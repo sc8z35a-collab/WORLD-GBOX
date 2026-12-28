@@ -3,8 +3,8 @@
 # 速い機械で 3 分ほど。KVM のない機械では 1 時間近くかかる
 dp
 open
-until "texture pack ready" 1200
-wait 6
+until "GPU [0-9.]+ ミリ秒" 1200        # 1 枚目が出た (setprop debug.gbox.trace 1 が要る)
+wait 8
 check alive
 check front
 shot 01-title

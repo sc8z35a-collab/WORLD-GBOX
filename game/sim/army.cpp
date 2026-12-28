@@ -85,26 +85,31 @@ bool Sim::reach(vec2 a, vec2 b, bool ships, ivec2* port) {  // port[0..3]: 出�
         const vec2 c = g ? b : a;
         const int home = paths->island((int)c.x, (int)c.y);
         if (home < 0) return false;
-        const int R = 110;
-        int found = 0;
-        for (int k = 1; k <= R && found < 4; k += k < 24 ? 1 : 2)
-            for (int q = -k; q < k; q += k < 24 ? 1 : 2)
+        // 街を中心に、四角い輪を広げながら、この島の岸を順に見る。水域ごとに、一番近い岸を 1 つだけ覚える
+        static constexpr int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+        int far = 110;
+        for (int k = 1; k <= far && s[g].size() < 4; k += k < 40 ? 1 : 2)
+            for (int q = -k; q < k; q += k < 40 ? 1 : 2)
                 for (int e = 0; e < 4; e++) {
                     const int x = (int)c.x + (e == 0 ? q : (e == 1 ? k : (e == 2 ? -q : -k))),
                               y = (int)c.y + (e == 0 ? -k : (e == 1 ? q : (e == 2 ? k : -q)));
-                    if (!w.in(x, y)) continue;
-                    const int i = w.at(x, y);
-                    if (!w.water(i) || w.height[(size_t)i] > w.sea - 3) continue;
-                    const int cp = paths->island(x, y);
-                    bool have = false;
-                    for (auto& z : s[g]) have |= z.comp == cp;
-                    if (have) continue;
-                    const ivec2 ls = shoreNear({(f32)x, (f32)y}, 12, true, cp);
-                    if (ls.x < 0 || paths->island(ls.x, ls.y) != home) continue;
-                    const ivec2 ws = shoreNear({(f32)ls.x, (f32)ls.y}, 2, false, cp);
-                    if (ws.x < 0) continue;
-                    s[g].push_back({cp, ls, ws, (f32)k});
-                    found++;
+                    if (!w.in(x, y) || paths->island(x, y) != home) continue;
+                    for (int t = 0; t < 4; t++) {
+                        const int X = x + DX[t], Y = y + DY[t];
+                        if (!w.in(X, Y) || !w.water(w.at(X, Y))) continue;
+                        const int cp = paths->island(X, Y);
+                        bool have = false, deep = false;
+                        for (auto& z : s[g]) have |= z.comp == cp;
+                        for (int u = 0; u < 8 && !have && !deep; u++) {  // 船の浮かぶ深さが、すぐ先にあるか
+                            const int U = X + DX[t] * u, V = Y + DY[t] * u;
+                            if (!w.in(U, V) || paths->island(U, V) != cp) break;
+                            deep = w.height[(size_t)w.at(U, V)] <= w.sea - 3;
+                        }
+                        if (have || !deep) continue;
+                        s[g].push_back({cp, {x, y}, {X, Y}, (f32)k});
+                        far = tmin(far, k + 40);
+                        break;
+                    }
                 }
     }
     f32 bd = 1e9f;
@@ -394,7 +399,10 @@ void Sim::raiseArmy(int ni, int wi, int defend) {
                 to = cand[k].second;
                 break;
             }
-        if (to < 0) return;
+        if (to < 0) {  // 行ける所がない。道や船ができるまで、しばらく待つ
+            n.lastArmy = month() - 3;
+            return;
+        }
     }
     City& c = C[(size_t)from];
     std::vector<i32> men;

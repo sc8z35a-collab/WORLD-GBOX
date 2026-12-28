@@ -52,11 +52,12 @@ def native(abi: str, out: Path) -> Path:
     return lib
 
 
-def assets(out: Path) -> Path:
+def assets(out: Path, abi: str) -> Path:
     d, conf = out / "assets", CONF["assets"]
     (d / "data").mkdir(parents=True, exist_ok=True)
     for n in conf["packs"]:
-        f = work("art") / n if n.endswith(".gbi") else work("art/phone") / n
+        # 仮想スマホの GPU は CPU でまねた物で、圧縮した絵を使う前に全部ほどく (最初の 1 枚に 6 分かかる)。ふだんの絵だけ、圧縮なしにする
+        f = work("art") / n if n.endswith(".gbi") else work("art/raw" if abi == "x86_64" and n == "atlas.gbp" else "art/phone") / n
         try:
             os.link(f.resolve(), d / n)
         except OSError:
@@ -69,12 +70,12 @@ def assets(out: Path) -> Path:
     return d
 
 
-def java(w: Path, code: int, name: str):
+def java(w: Path, abi: str, code: int, name: str):
     droid, jar = ROOT / DROID["dir"], sdk_part("platforms", DROID["platform"], "android.jar")
     gen, cls = w / "gen", w / "classes"
     run([build_tool("aapt2"), "compile", "--dir", droid / "res", "-o", w / "res.zip"])
     run([build_tool("aapt2"), "link", "-o", w / "base.apk", "-I", jar, "--manifest", droid / "AndroidManifest.xml", "--java", gen, "--min-sdk-version", API, "--target-sdk-version", API,
-         "--version-code", code, "--version-name", name, "-A", assets(w), "-0", ".gbp", "-0", ".gbi", "-0", ".ttf", "-0", ".gbf", "--auto-add-overlay", w / "res.zip"])
+         "--version-code", code, "--version-name", name, "-A", assets(w, abi), "-0", ".gbp", "-0", ".gbi", "-0", ".ttf", "-0", ".gbf", "--auto-add-overlay", w / "res.zip"])
     src = [*gen.rglob("*.java"), *(droid / "java").rglob("*.java")]
     out = run([find("javac", "android"), "-Xlint:all,-options,-classfile", "-source", "17", "-target", "17", "-encoding", "UTF-8", "-cp", jar, "-d", cls, *src]).stdout
     warn = "\n".join(l for l in out.splitlines() if not l.startswith("Picked up "))
@@ -138,11 +139,11 @@ def inspect(apk: Path, abi: str) -> str:
     with zipfile.ZipFile(apk) as z:
         if broken := z.testzip():
             raise Fail(f"こわれたファイルが入っています: {broken}")
-        packed = [i.filename for i in z.infolist() if i.compress_type and re.search(r"\.(gbp|gbi|ttf|so|dex)$", i.filename)]
+        packed = [i.filename for i in z.infolist() if i.compress_type and re.search(r"\.(gbp|gbi|gbf|ttf|so|dex)$", i.filename)]
         if packed:
             raise Fail(f"圧縮されています (メモリにそのまま映せません): {packed}")
         names = set(z.namelist())
-    lost = [n for n in (f"lib/{abi}/lib{APP['library']}.so", "classes.dex", *(f"assets/{n}" for n in CONF["assets"]["packs"])) if n not in names]
+    lost = [n for n in (f"lib/{abi}/lib{APP['library']}.so", "classes.dex", "assets/font.ttf", "assets/font.gbf", *(f"assets/{n}" for n in CONF["assets"]["packs"])) if n not in names]
     if lost:
         raise Fail(f"入っていない物があります: {lost}")
     return who
@@ -160,7 +161,7 @@ def make(abi: str = "arm64-v8a", key: Path | None = None, out: Path | None = Non
     w.mkdir(parents=True)
     with step(f"APK を組み立てる ({abi}・版 {name})"):
         with ThreadPoolExecutor(2) as ex:
-            n, j = ex.submit(native, abi, w), ex.submit(java, w, code, name)
+            n, j = ex.submit(native, abi, w), ex.submit(java, w, abi, code, name)
             j.result()
             lib = n.result()
         raw = w / "raw.apk"
@@ -171,7 +172,7 @@ def make(abi: str = "arm64-v8a", key: Path | None = None, out: Path | None = Non
         run([build_tool("zipalign"), "-P", "16", "-f", "4", raw, w / "aligned.apk"])
         dst = (out or ROOT / "out" / f"{APP['file_name']}-{name}{ABIS[abi]}.apk").resolve()
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if key is None and home_key().exists():
+        if key is None and abi != "x86_64" and home_key().exists():        # 仮想スマホの版は配らないので、試し用の鍵のまま
             key = home_key()
         real = sign(w / "aligned.apk", dst, key)
         who = inspect(dst, abi)

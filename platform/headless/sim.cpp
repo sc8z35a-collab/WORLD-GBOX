@@ -257,6 +257,9 @@ int main(int argc, char** argv) {
         }
         std::fflush(stdout);
     }
+    std::printf("一番重い回: %.1f ms (%d年 %d回目。環境 %.1f 外の人 %.1f 動物 %.1f 月ごと %.1f 街 %.1f 国 %.1f 道 %.1f)\n", s.perf.worst,
+        (int)(s.perf.worstAt / YEAR), (int)(s.perf.worstAt % YEAR), s.perf.part[0], s.perf.part[1], s.perf.part[2], s.perf.part[3], s.perf.part[4],
+        s.perf.part[5], s.perf.part[6]);
     if (o.count("save")) {
         while (!s.safePoint()) s.step();
         ByteWriter w;
