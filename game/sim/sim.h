@@ -92,6 +92,7 @@ enum WhyId : u8 {  // 行動の理由。文は thought() で作る
     W_HARVEST,
     W_CLEAN,
     W_DIG,
+    W_FADE,
     WHYN
 };
 enum class Mem : u8 {
@@ -1031,6 +1032,7 @@ private:
     void cityYear(int c);
     void cityHome(int c);
     void cityPlague(int c);
+    void cityFade(int c);
     bool findLot(int c, int cells, int& x, int& y, int kind);
     bool claim(int c, int zx, int zy);
     bool addField(int c);

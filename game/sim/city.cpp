@@ -1645,6 +1645,31 @@ void Sim::cityPlague(int ci) {  // 病のはじまり・旅や交易でのひろ
         c.plague = 0;
     }
 }
+void Sim::cityFade(int ci) {  // 2〜3 人だけになった街。都でなければ、残った人は近くの街へ移り、あとは廃村になる
+    const City& c = C[(size_t)ci];
+    if (c.folk.size() > 3 || month() - c.founded < 24 || (month() + ci) % 6 || rule(RU_GHOST) == 2 || rule(RU_MOVE, c.nation, c.race) == 2) return;
+    if (N[(size_t)c.nation].capital == ci) return;
+    const vec2 at{(f32)c.cx + .5f, (f32)c.oy - .5f};
+    int best = -1;
+    f32 bs = 1e9f;
+    for (const int k : N[(size_t)c.nation].cities) {
+        const City& t = C[(size_t)k];
+        const vec2 to{(f32)t.cx + .5f, (f32)t.oy - .5f};
+        const f32 d = std::sqrt(dist2(at, to)) + (t.beds > t.pop ? 0.f : 40.f);
+        if (k == ci || !t.alive || t.folk.size() < 8 || d >= bs || !sameLand(at, to)) continue;
+        bs = d;
+        best = k;
+    }
+    if (best < 0) return;
+    for (const int i : c.folk) {
+        Person& p = P[(size_t)i];
+        PersonX& x = X[(size_t)i];
+        if (p.goal >= 0 || p.army >= 0 || x.title == (u8)Title::Ruler) continue;
+        if (x.title == (u8)Title::Mayor) x.title = 0;
+        p.goal = best;
+        x.why = W_FADE;
+    }
+}
 void Sim::cityMonth(int ci) {
     City& c = C[(size_t)ci];
     if (!c.alive) return;
@@ -1670,6 +1695,7 @@ void Sim::cityMonth(int ci) {
     if ((month() + ci) % 3 == 0 || c.founded == month()) cityScan(ci);
     if (c.siegeBy < 0) c.called = 0;
     cityCensus(ci);
+    cityFade(ci);
     cityPlague(ci);
     cityMake(ci);
     cityStore(ci);

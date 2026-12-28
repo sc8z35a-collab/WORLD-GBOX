@@ -156,9 +156,12 @@ def _(c):
 def _(c):
     a, b = many([lambda: program(c, "sim", "--threads", 1, "--size", 256, "--seed", 7, "--years", 110, "--every", 110, name="-lv1", timeout=3000),
                  lambda: program(c, "sim", "--threads", 1, "--size", 256, "--seed", 9, "--level", 9, "--people", 3000, "--years", 60, "--every", 60, name="-lv9", timeout=3000)])
-    folk = [int(re.findall(r"(?:人口|pop|人)\s*[:=]?\s*([\d,]+)", t)[-1].replace(",", "")) for t in (a, b)]
-    need(folk[0] > 600 and folk[1] > 3000, f"人が減りすぎています: {folk}")
-    return f"人口 {folk[0]:,} / {folk[1]:,}"
+    def last(t):                                                        # 表の最後の行の人口と、初めて届いた一番上の Lv
+        return int(re.findall(r"^\s+\d+\s+(\d+)\s", t, re.M)[-1]), max(map(int, re.findall(r"Lv(\d+):\d+", t)), default=1)
+    (n1, lv1), (n9, lv9) = last(a), last(b)
+    need(n1 > 600 and n9 > 5000, f"人が増えていません: Lv1 から {n1:,} 人・Lv9 から {n9:,} 人")
+    need(lv1 >= 2 and lv9 >= 11, f"文明が進んでいません: Lv{lv1} ・ Lv{lv9}")
+    return f"人口 {n1:,} (Lv{lv1}) / {n9:,} (Lv{lv9})"
 
 
 # ---------------------------------------------------------------- アプリ

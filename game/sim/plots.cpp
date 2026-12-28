@@ -619,7 +619,7 @@ void Sim::plotWin(Plot q, bool great, u32 id) {  // 成功すると起きるこ�
             const int k = q.aim;
             if (n.capital < 0) break;
             const City& c = C[(size_t)n.capital];
-            learn(n.capital, c.level + 1, 3, k);
+            if (N[(size_t)k].level > c.level) learn(n.capital, c.level + 1, 3, k);  // 相手も知らない時代の技は、写せない
             n.study = tmin(.98f, n.study + (great ? .4f : .15f));
             if (!great) opinion(k, ni, -12);
             break;

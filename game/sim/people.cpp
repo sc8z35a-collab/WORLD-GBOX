@@ -1026,6 +1026,7 @@ std::string Sim::thought(int i) const {
         case W_HARVEST: return "実った畑を刈り取ろう";
         case W_CLEAN: return "がれきを片づけて、また使えるようにしよう";
         case W_DIG: return "土の下に、昔の人の暮らしが眠っている";
+        case W_FADE: return "みんな、いなくなってしまった。人のいる街へ移ろう";
         case W_MISS: return "あの人は元気にしているかな";
         default: return "ぼんやりと空を見ている";
     }
