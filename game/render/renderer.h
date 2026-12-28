@@ -27,6 +27,7 @@ public:
     void setSurface(VkSurfaceKHR s) { dev_.surface = s; }
     bool hasWindow() const { return swap_.valid(); }
     bool windowChanged() { return swap_.stale && swap_.changed(dev_); }   // 画面の向きが変わったので、setWindow をやり直す
+    bool trace = false;                                                    // 1 枚ごとに、GPU がどこで時間を使ったかを記録に書く
     bool lost() const { return dev_.lost; }                                // GPU が止まった。描画を丸ごと作り直す
     u32 width() const { return outW_; }                 // 論理的な (回転後の) 大きさ
     u32 height() const { return outH_; }
@@ -87,6 +88,9 @@ private:
     void record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, gfx::Image& out, int rot);
     void fillFrame(const Scene& sc, u32 rw, u32 rh);
     void stamp(VkCommandBuffer cmd, int i);
+    // 調べるとき (trace): GPU が 1 段終わるごとにメモリへ印を置かせ、CPU から見張る。時刻の印を持たない描画部品でも、止まったときでも、どこにいるかが分かる
+    enum Step : u32 { S_LOAD, S_HEIGHT, S_SWEEP, S_AO, S_LIGHT, S_REFLECT, S_OBJECTS, S_GROUND, S_PARTS, S_BLOOM, S_POST, S_COUNT };
+    void crumb(VkCommandBuffer cmd, Step s); void watch(gfx::Frame& f); gfx::Buffer crumbs_; u32 crumbNo_ = 0;
 
     gfx::Device dev_;
     gfx::Swapchain swap_;

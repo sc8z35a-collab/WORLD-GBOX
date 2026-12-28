@@ -9,6 +9,7 @@
 #include <jni.h>
 #include <malloc.h>
 #include <sys/resource.h>
+#include <sys/system_properties.h>
 #include <unistd.h>
 
 #include <deque>
@@ -70,6 +71,7 @@ private:
     bool openRenderer() {
         const f64 t = nowSec(); std::vector<u8> pipes; app::readFile(cache_ + "/pipes.bin", pipes); auto n = std::make_unique<render::Renderer>(); std::string err; perf_.spike("open");
         if (!n->init(false, false, [this](VkInstance i) { return surf_ = surfaceOf(i); }, [this](const char* a) { return asset(a); }, pipes, err)) { broken_ = true; java(U_FAIL, 0, err); return false; }
+        char on[PROP_VALUE_MAX] = ""; __system_property_get("debug.gbox.trace", on); n->trace = on[0] == '1';     // 調べるとき: adb shell setprop debug.gbox.trace 1
         r_ = std::move(n); cacheSaved_ = false; app_->attach(*r_); logf("描画を用意した: %.0f ミリ秒", (nowSec() - t) * 1000); return true;
     }
     void keepPipes() { if (!r_ || cacheSaved_) return; const auto d = r_->device().saveCache(); if (!d.empty()) { app::writeFile(cache_ + "/pipes.bin", d.data(), d.size()); cacheSaved_ = true; } }

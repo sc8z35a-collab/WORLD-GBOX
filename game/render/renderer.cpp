@@ -33,6 +33,7 @@ bool Renderer::init(bool headless, bool validation, const SurfaceFn& surf, const
     headless_ = headless; assets_ = assets;
     if (!cache.empty()) dev_.loadCache(cache);
     if (!dev_.init(headless, validation, surf, err)) return false;
+    dev_.onSlow = [this](int sec) { logf("GPU の 1 枚が %d 秒たっても終わりません (%ux%u・物体 %d・地形 %d・画面の部品 %d)", sec, rw_, rh_, stats.sprites, stats.chunks, stats.prims); };
 
     VkDescriptorSetLayoutBinding b[BINDINGS]{};
     for (u32 i = 0; i < BINDINGS; i++) {
@@ -112,7 +113,7 @@ void Renderer::shutdown() {
     destroyTargets(); destroyPipelines();
     swap_.destroy(dev_);
     for (Image* i : {&tile_, &aux_, &color_, &owner_, &zmax_, &noise_, &dummy_, &dummyArr_, &dummyU_, &iconImg_, &fontImg_, &picImg_, &off_}) dev_.destroyNow(*i);
-    dev_.destroyNow(statBuf_);
+    dev_.destroyNow(statBuf_); dev_.destroyNow(crumbs_);
     for (auto p : pool_) vkDestroyDescriptorPool(dev_.dev, p, nullptr);
     for (auto s : {sNear_, sLin_, sRep_}) vkDestroySampler(dev_.dev, s, nullptr);
     vkDestroyPipelineLayout(dev_.dev, pl_, nullptr);
@@ -445,6 +446,25 @@ void Renderer::full(VkCommandBuffer cmd, VkPipeline p, const Image& a, const Ima
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }
 void Renderer::stamp(VkCommandBuffer cmd, int i) { if (dev_.caps.timestampNs > 0) { vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, dev_.cur().queries, (u32)i); dev_.cur().queryCount = tmax(dev_.cur().queryCount, (u32)i + 1); } }
+void Renderer::crumb(VkCommandBuffer cmd, Step s) {
+    if (!trace) return;
+    if (s == S_LOAD) crumbNo_++;
+    if (!crumbs_.h) crumbs_ = dev_.createBuffer(S_COUNT * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+    VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
+    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO}; di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb;
+    vkCmdPipelineBarrier2(cmd, &di); vkCmdFillBuffer(cmd, crumbs_.h, s * 4, 4, crumbNo_);
+}
+void Renderer::watch(Frame& f) {
+    constexpr const char* NAME[S_COUNT] = {"送りこみ", "高さ", "影", "すき間の影", "光", "映りこみ", "物体", "地面", "粒", "にじみ", "仕上げ"};
+    const f64 t0 = nowSec(); f64 last = t0; u32 at = 0; int told = 3; std::string s; const volatile u32* c = (const volatile u32*)crumbs_.map;
+    for (bool done = false; !done;) {
+        const VkResult r = vkWaitForFences(dev_.dev, 1, &f.fence, VK_TRUE, 500'000); done = r != VK_TIMEOUT; const f64 t = nowSec();
+        for (; at < S_COUNT && c[at] == crumbNo_; at++) { s += fmt(" %s %.1f", NAME[at], (t - last) * 1000); last = t; }
+        if (done && r != VK_SUCCESS) { logf("GPU が止まりました (%s):%s → %s の途中", gfx::resultName(r), s.c_str(), at < S_COUNT ? NAME[at] : "終わり"); return; }
+        if (!done && t - t0 > told) { logf("GPU の 1 枚が %d 秒たっても終わりません:%s → %s の途中", told, s.c_str(), at < S_COUNT ? NAME[at] : "終わり"); told *= 2; }
+    }
+    logf("GPU %.1f ミリ秒:%s  (%ux%u・物体 %d・地形 %d・画面の部品 %d)", (nowSec() - t0) * 1000, s.c_str(), rw_, rh_, stats.sprites, stats.chunks, stats.prims);
+}
 
 void Renderer::fillFrame(const Scene& sc, u32 rw, u32 rh) {
     FrameUbo u{}; const Env& e = sc.env;
@@ -511,7 +531,7 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
         for (auto c : sc.chunks) { if (c.x < 0 || c.y < 0 || c.x >= cw_ || c.y >= ch_) continue; Slot& s = slots_[(size_t)(c.y * cw_ + c.x)]; if (s.slot < 0 || !s.count) { if (s.slot >= 0) s.used = dev_.frameNo(); continue; } s.used = dev_.frameNo(); vkCmdDraw(cmd, (u32)s.count * 6, 1, (u32)(s.slot * STATIC_CAP) * 6, 0); if (p == P_SSTAT) { stats.sprites += s.count; stats.chunks++; } }
     };
     auto dyn = [&](P p) { if (uOff == ~0u || sc.units.empty()) return; bind(p); pc.p2[0] = uOff; push(); vkCmdDraw(cmd, (u32)sc.units.size() * 6, 1, 0, 0); };
-    stamp(cmd, 0);
+    stamp(cmd, 0); crumb(cmd, S_LOAD);
     if (shadows) {
         // 使う範囲だけを計算する
         f32 vw = (f32)rw_ / (sc.cam.ppt * (f32)rw_ / (f32)outW_), vh = (f32)rh_ / (sc.cam.ppt * (f32)rw_ / (f32)outW_);
@@ -521,7 +541,7 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
         beginRender(cmd, {.color = &h0_}); vkCmdSetScissor(cmd, 0, 1, &scis);
         full(cmd, pipe_[P_HEIGHT], dummy_, dummy_, &pc); statics(P_HSTAT); dyn(P_HDYN);
         vkCmdEndRendering(cmd);
-        transition(cmd, h0_, Use::Sample);
+        transition(cmd, h0_, Use::Sample); crumb(cmd, S_HEIGHT);
         vec2 d = normalize(vec2{sc.env.sunDir.x, sc.env.sunDir.y}); f32 tan = sc.env.sunDir.z / tmax(.05f, length(vec2{sc.env.sunDir.x, sc.env.sunDir.y}));
         if (set_.shadow) for (int i = 0; i < passes; i++) {
             f32 st = (f32)(1 << i), drop = st * tan / (f32)shTpt_;
@@ -530,32 +550,38 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
             beginRender(cmd, {.color = &dst}); vkCmdSetScissor(cmd, 0, 1, &scis); full(cmd, pipe_[P_SWEEP], i ? sw_[(i - 1) & 1] : h0_, dummy_, &q); vkCmdEndRendering(cmd);
             transition(cmd, dst, Use::Sample);
         }
+        crumb(cmd, S_SWEEP);
         if (set_.ao) {
             Push q{}; f32 r1 = 1.05f * (f32)shTpt_, r2 = 3.6f * (f32)shTpt_; q.p0 = {r1 / (f32)shW_, r1 / (f32)shH_, r2 / (f32)shW_, r2 / (f32)shH_};
             VkRect2D s2{{scis.offset.x / 2, scis.offset.y / 2}, {scis.extent.width / 2, scis.extent.height / 2}};
             transition(cmd, ao_, Use::Color, true); beginRender(cmd, {.color = &ao_}); vkCmdSetScissor(cmd, 0, 1, &s2); full(cmd, pipe_[P_AO], h0_, dummy_, &q); vkCmdEndRendering(cmd); transition(cmd, ao_, Use::Sample);
         }
-    }
+    } else { crumb(cmd, S_HEIGHT); crumb(cmd, S_SWEEP); }
+    crumb(cmd, S_AO);
     transition(cmd, light_, Use::Color, true);
     beginRender(cmd, {.color = &light_, .clear = true});
     if (lOff != ~0u && !sc.lights.empty()) { bind(P_LIGHT); pc.p2[0] = lOff; push(); vkCmdDraw(cmd, (u32)sc.lights.size() * 6, 1, 0, 0); }
-    vkCmdEndRendering(cmd); transition(cmd, light_, Use::Sample);
+    vkCmdEndRendering(cmd); transition(cmd, light_, Use::Sample); crumb(cmd, S_LIGHT);
     if (refl_ && set_.reflect) {
         transition(cmd, refl_, Use::Color, true); transition(cmd, reflD_, Use::Depth, true);
         beginRender(cmd, {.color = &refl_, .depth = &reflD_, .clear = true});
         if (detail && far < .5f) { statics(P_RSTAT); dyn(P_RDYN); }
         vkCmdEndRendering(cmd); transition(cmd, refl_, Use::Sample);
     }
-    stamp(cmd, 1);
+    stamp(cmd, 1); crumb(cmd, S_REFLECT);
     // 本番: 物体を先に描き、隠れた地面の計算を省く
     bool ms = (bool)msC_; Image &c0 = ms ? msC_ : scene_, &z0 = ms ? msD_ : depth_;
     transition(cmd, scene_, Use::Color, true); if (ms) transition(cmd, msC_, Use::Color, true); transition(cmd, z0, Use::Depth, true);
-    beginRender(cmd, {.color = &c0, .resolve = ms ? &scene_ : nullptr, .depth = &z0, .clear = true});
-    if (tile_) { if (detail) { statics(P_SSTAT); dyn(P_SDYN); } full(cmd, pipe_[P_TERRAIN], dummy_, dummy_, &pc); }
+    const bool cut = trace && !ms;                                         // 調べるときは、物体・地面・粒を別々に測る (4 倍なめらかのときは分けられない)
+    beginRender(cmd, {.color = &c0, .resolve = ms ? &scene_ : nullptr, .depth = &z0, .clear = true, .keep = cut});
+    auto split = [&](Step s) { if (cut) { vkCmdEndRendering(cmd); crumb(cmd, s); beginRender(cmd, {.color = &c0, .depth = &z0, .load = true, .keep = true}); } };
+    if (tile_ && detail) { statics(P_SSTAT); dyn(P_SDYN); }
+    split(S_OBJECTS); if (tile_) full(cmd, pipe_[P_TERRAIN], dummy_, dummy_, &pc);
+    split(S_GROUND);
     if (pOff != ~0u && !sc.parts.empty()) { bind(P_PART); pc.p2[0] = pOff; push(); vkCmdDraw(cmd, (u32)sc.parts.size() * 6, 1, 0, 0); }
     vkCmdEndRendering(cmd);
     transition(cmd, scene_, Use::Sample);
-    stamp(cmd, 2);
+    stamp(cmd, 2); crumb(cmd, S_PARTS);
     // ブルーム (すりガラスにも使う)
     int nb = (int)bloom_.size();
     for (int i = 0; i < nb; i++) {
@@ -566,6 +592,7 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
         const Image& s = i == nb - 2 ? bloom_[(size_t)i + 1] : bloomU_[(size_t)i + 1]; Push q{}; q.p0 = {1.f / (f32)s.w, 1.f / (f32)s.ht, 0, 0}; q.p1.x = i >= 2 ? .72f : .62f;
         transition(cmd, bloomU_[(size_t)i], Use::Color, true); beginRender(cmd, {.color = &bloomU_[(size_t)i]}); full(cmd, pipe_[P_BUP], s, bloom_[(size_t)i], &q); vkCmdEndRendering(cmd); transition(cmd, bloomU_[(size_t)i], Use::Sample);
     }
+    crumb(cmd, S_BLOOM);
     transition(cmd, out, Use::Color, true);
     beginRender(cmd, {.color = &out});
     const Image& bl = nb > 1 ? bloomU_[0] : scene_; const Image& gl = nb > 4 ? bloomU_[2] : bl;
@@ -578,7 +605,7 @@ void Renderer::record(VkCommandBuffer cmd, const Scene& sc, const Draw2D& ui, Im
         vkCmdPushConstants(cmd, pl_, ST, 0, sizeof u, &u); vkCmdDraw(cmd, (u32)ui.prims.size() * 6, 1, 0, 0);
     }
     vkCmdEndRendering(cmd);
-    stamp(cmd, 3);
+    stamp(cmd, 3); crumb(cmd, S_POST);
 }
 
 bool Renderer::draw(const Scene& sc, const Draw2D& ui) {
@@ -596,6 +623,7 @@ bool Renderer::draw(const Scene& sc, const Draw2D& ui) {
     else { transition(f.cmd, out, Use::Color, true); beginRender(f.cmd, {.color = &out, .clear = true, .clearColor = {.03f, .05f, .10f, 1}}); vkCmdEndRendering(f.cmd); }
     transition(f.cmd, out, Use::Present);
     dev_.submit(f.acquire, swap_.renderDone((u32)img));
+    if (trace && pack_) watch(f);
     bool ok = swap_.present(dev_, (u32)img);
     dev_.nextFrame();
     return ok && !dev_.lost;

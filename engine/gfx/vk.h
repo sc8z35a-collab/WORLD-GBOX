@@ -125,6 +125,7 @@ public:
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     Caps caps;
     bool lost = false;
+    std::function<void(int)> onSlow;                                      // 1 枚が 3・6・12・24… 秒たっても終わらないときに呼ばれる
 
 private:
     u32 memType(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0);
@@ -147,7 +148,7 @@ struct Target {
     Image* color = nullptr;
     Image* resolve = nullptr;
     Image* depth = nullptr;
-    bool clear = false, load = false;
+    bool clear = false, load = false, keep = false;                       // load: 前の続きから描く / keep: 奥行きも残す (続きを描くため)
     vec4 clearColor{0, 0, 0, 0};
     f32 clearDepth = 1.f;
 };

@@ -168,7 +168,7 @@ void Sim::bury(int i, int cause) {
 }
 void Sim::kill(int i, int cause, int byNation, int byPerson) {
     Person& p = P[(size_t)i]; if (!p.alive()) return;
-    if (cause != CA_VANISH && power(p, 12)) { gift(p.uid)->powers &= ~(1u << 12); p.hp = p.hpMax; p.hunger = 0; emit(Ev::Heal, p.inside() ? B[(size_t)p.at].door() : p.pos, 1, 1.5f); return; }   // 生き物の力「一度だけよみがえる」
+    if (cause != CA_VANISH && power(p, 12)) { gift(p.uid)->powers &= ~(1u << 12); refreshGift(p.uid); p.hp = p.hpMax; p.hunger = 0; emit(Ev::Heal, p.inside() ? B[(size_t)p.at].door() : p.pos, 1, 1.5f); return; }   // 生き物の力「一度だけよみがえる」
     if ((p.flags & PF_GIFT) && cause != CA_VANISH && cause != CA_OLD && cause != CA_SICK && cause != CA_HUNGER && splitPerson(i)) return;   // 「分かれる」
     PersonX& x = X[(size_t)i]; const int city = p.city, nation = p.nation; const vec2 at = p.inside() ? B[(size_t)p.at].door() : p.pos; const bool grown = p.adult(); const i32 who = nameP(i);
     if (x.title == (u8)Title::Ruler && nation >= 0) note(LK_RULER_DEAD, 3, at, nation, -1, city, i, -1, cause);

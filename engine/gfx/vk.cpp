@@ -278,8 +278,11 @@ VkPipeline Device::createPipeline(const PipelineDesc& d, VkPipelineLayout layout
 
 Frame& Device::beginFrame() {
     Frame& f = cur();
-    // 前の仕事が終わるまで、必ず待つ (途中で進むと、GPU が使っている物を書きかえてしまう)。1 分たっても終わらなければ、止まったと見て作り直す
-    for (int k = 0; !lost; k++) { const VkResult r = vkWaitForFences(dev, 1, &f.fence, VK_TRUE, 3'000'000'000ull); if (r == VK_SUCCESS) break; logf("vkWaitForFences: %s (%d)", resultName(r), k + 1); if (r != VK_TIMEOUT || k >= 19) lost = true; }
+    // 前の仕事が終わるまで、必ず待つ (途中で進むと、GPU が使っている物を書きかえてしまう)。GPU が本当に止まったときは、ドライバーが DEVICE_LOST を返す
+    for (int k = 1; !lost; k++) {
+        const VkResult r = vkWaitForFences(dev, 1, &f.fence, VK_TRUE, 3'000'000'000ull); if (r == VK_SUCCESS) break;
+        if (r != VK_TIMEOUT) { lost = true; logf("vkWaitForFences: %s", resultName(r)); } else if (onSlow && !(k & (k - 1))) onSlow(k * 3);
+    }
     for (auto& t : f.trash) t();
     f.trash.clear();
     vkResetCommandPool(dev, f.pool, 0);
@@ -383,7 +386,7 @@ void beginRender(VkCommandBuffer cmd, const Target& t) {
     }
     if (t.depth) {
         d.imageView = t.depth->view; d.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-        d.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; d.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; d.clearValue.depthStencil = {t.clearDepth, 0};
+        d.loadOp = t.load ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR; d.storeOp = t.keep ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE; d.clearValue.depthStencil = {t.clearDepth, 0};
         ri.pDepthAttachment = &d;
     }
     vkCmdBeginRendering(cmd, &ri);
