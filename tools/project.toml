@@ -17,6 +17,7 @@ shot = "gbox_headless"                      # 世界を 1 枚写す
 sim = "gbox_sim"                            # 画面なしで世界だけを進める
 sound = "gbox_sound"                        # 音を書き出す
 art = "artgen"                              # 絵のエンジン
+font = "gbox_font"                          # 画面で使う字の形を、前もって作る
 unit = "gbox_unit"                          # 小さな部品の試験
 
 [android]                                   # Google の部品の版。変えるときは、ここだけを変えて `tools/gbox setup` をやり直す

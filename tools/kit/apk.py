@@ -19,7 +19,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import art, build, core
+from . import art, build, core, font
 from .core import APP, CONF, DROID, ROOT, Fail, build_tool, find, good, human, ndk_tool, note, run, say, sdk_part, step, work
 
 API = str(DROID["api"])
@@ -61,7 +61,8 @@ def assets(out: Path) -> Path:
             os.link(f.resolve(), d / n)
         except OSError:
             shutil.copy2(f, d / n)
-    shutil.copy2(ROOT / conf["font"], d / "font.ttf")
+    shutil.copy2(font.TTF, d / "font.ttf")
+    shutil.copy2(font.make(), d / "font.gbf")
     shutil.copy2(ROOT / conf["license"], d / "font-license.txt")
     for f in (ROOT / conf["data"]).glob("*.txt"):
         shutil.copy2(f, d / "data" / f.name)
@@ -73,7 +74,7 @@ def java(w: Path, code: int, name: str):
     gen, cls = w / "gen", w / "classes"
     run([build_tool("aapt2"), "compile", "--dir", droid / "res", "-o", w / "res.zip"])
     run([build_tool("aapt2"), "link", "-o", w / "base.apk", "-I", jar, "--manifest", droid / "AndroidManifest.xml", "--java", gen, "--min-sdk-version", API, "--target-sdk-version", API,
-         "--version-code", code, "--version-name", name, "-A", assets(w), "-0", ".gbp", "-0", ".gbi", "-0", ".ttf", "--auto-add-overlay", w / "res.zip"])
+         "--version-code", code, "--version-name", name, "-A", assets(w), "-0", ".gbp", "-0", ".gbi", "-0", ".ttf", "-0", ".gbf", "--auto-add-overlay", w / "res.zip"])
     src = [*gen.rglob("*.java"), *(droid / "java").rglob("*.java")]
     out = run([find("javac", "android"), "-Xlint:all,-options,-classfile", "-source", "17", "-target", "17", "-encoding", "UTF-8", "-cp", jar, "-d", cls, *src]).stdout
     warn = "\n".join(l for l in out.splitlines() if not l.startswith("Picked up "))

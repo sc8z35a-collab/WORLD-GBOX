@@ -145,7 +145,7 @@ private:
             return pinch(x, y, from, to), true;
         }
         if (op == "back") return logf("戻る: %d", game_.back()), wait(.4f), true;
-        if (op == "answer") return game_.answer(true, rest()), wait(.4f), true;
+        if (op == "answer") return typed_ = true, game_.answer(true, rest()), wait(.4f), true;
         // 画面と世界
         if (op == "page") return page(in), true;
         if (op == "power") {
@@ -305,6 +305,7 @@ private:
         return true;
     }
     void closeRenderer() {
+        late_ += gpu_->font.made();
         game_.detach();
         gpu_->shutdown();
         gpu_.reset();
@@ -337,6 +338,7 @@ private:
         const f32 gpuMs = gpu_ ? gpu_->stats.gpuMs : 0;
         game_.quit(20);
         if (gpu_) closeRenderer();
+        if (!late_.empty() && !typed_) must(false, "作り置きになく、その場で作った字: " + late_);
         std::string sounds;
         for (auto& [kind, n] : heard_) sounds += fmt(" %d:%d", kind, n);
         logf("%d 枚 ・ 音%s", frames_, sounds.c_str());
@@ -354,6 +356,8 @@ private:
     app::App game_;
     std::unique_ptr<Recorder> sound_;
     f64 last_ = 0, drawn_ = 0, cpu_ = 0, worst_ = 0;
+    std::string late_;    // 遊んでいる最中に作った字
+    bool typed_ = false;  // 台本で字を打った
     int frames_ = 0, shown_ = 0, missed_ = 0, bad_ = 0;
     std::map<int, int> heard_;
 };

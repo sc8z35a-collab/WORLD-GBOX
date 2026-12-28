@@ -3,6 +3,7 @@
 #include <unordered_map>
 
 #include "engine/core/base.h"
+#include "engine/core/jobs.h"
 
 namespace gb::render {
 
@@ -22,24 +23,37 @@ struct Rect {
     vec2 center() const { return {x + w * .5f, y + h * .5f}; }
 };
 
-// 距離場の文字アトラス。使う字だけをその場で作る
+// 距離場の文字アトラス。
+// 1 字の形を作るのに数ミリ秒かかるので、画面で使う字は組み立てのときに全部作っておく (tools/gbox font)。
+// 作り置きにない字 (人が打った名前など) だけを、その場で作って下の空きに足す。
 class Font {
 public:
-    bool load(const u8* data, size_t n);
+    bool load(const u8* data, size_t n, std::span<const u8> baked = {});
+    std::vector<u8> bake(std::span<const u32> cps, JobSystem& js);  // 作り置きのファイルの中身を作る
+    const std::string& made() const { return made_; }               // その場で作った字
     struct Glyph {
         f32 u0 = 0, v0 = 0, u1 = 0, v1 = 0, ox = 0, oy = 0, w = 0, h = 0, adv = 0;
         bool ok = false;
     };  // 寸法は em 単位
     const Glyph& glyph(u32 cp);
     f32 ascent = .88f, descent = -.12f;
-    static constexpr int SIZE = 2048, EM = 44, PAD = 7;
-    std::vector<u8> pix;            // R8 SIZE x SIZE
-    int dirty0 = SIZE, dirty1 = 0;  // 転送が必要な行
+    static constexpr int W = 2048, H = 3072, EM = 44, PAD = 7;
+    std::vector<u8> pix;         // R8 W x H
+    int dirty0 = H, dirty1 = 0;  // 転送が必要な行
 private:
     std::unique_ptr<struct FontImpl, void (*)(struct FontImpl*)> f_{nullptr, nullptr};
     std::vector<u8> data_;
     std::unordered_map<u32, Glyph> map_;
     int x_ = 1, y_ = 1, row_ = 0;
+    int fixed_ = 1;  // 作り置きの行はここまで
+    std::string made_;
+    struct Shape {
+        Glyph g;
+        int w = 0, h = 0;
+        std::vector<u8> px;
+    };
+    Shape shape(u32 cp) const;
+    bool put(Shape& s);  // 空きに置く。入らなければ false
 };
 
 u32 nextCp(const char*& p);  // UTF-8 を 1 文字進める

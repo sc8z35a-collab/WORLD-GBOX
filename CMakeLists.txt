@@ -58,6 +58,11 @@ else()
   target_link_libraries(gbox_sound PRIVATE Threads::Threads)
   add_executable(gbox_play platform/headless/play.cpp platform/headless/hosttest.cpp platform/headless/apptest.cpp platform/headless/common_png.cpp)
   target_link_libraries(gbox_play PRIVATE gbox_all)
+  # 画面で使う字の形を、前もって作る道具
+  add_executable(gbox_font platform/headless/font.cpp game/render/ui_draw.cpp engine/core/base.cpp engine/core/jobs.cpp engine/core/bytes.cpp)
+  target_include_directories(gbox_font PRIVATE ${CMAKE_SOURCE_DIR})
+  target_compile_options(gbox_font PRIVATE -O2 -g1 ${CPU})
+  target_link_libraries(gbox_font PRIVATE ZLIB::ZLIB Threads::Threads)
   # 画面なしで世界だけを進める道具
   file(GLOB SIM_SRC CONFIGURE_DEPENDS game/sim/*.cpp game/world/*.cpp)
   add_executable(gbox_sim ${SIM_SRC} engine/core/base.cpp engine/core/jobs.cpp engine/core/bytes.cpp platform/headless/sim.cpp platform/headless/powers.cpp)

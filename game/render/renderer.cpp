@@ -83,7 +83,7 @@ bool Renderer::init(bool headless, bool validation, const SurfaceFn& surf, const
     createStatic();
 
     auto f = assets_("font.ttf");
-    if (f.empty() || !font.load(f.data(), f.size())) {
+    if (f.empty() || !font.load(f.data(), f.size(), assets_("font.gbf"))) {
         err = "フォントを読めません";
         return false;
     }
@@ -103,7 +103,7 @@ void Renderer::createStatic() {
     dummyArr_ = dev_.createImage({.w = 1, .h = 1, .fmt = VK_FORMAT_R8G8B8A8_UNORM, .usage = U, .array = true});
     dummyU_ = dev_.createImage({.w = 1, .h = 1, .fmt = VK_FORMAT_R16_UINT, .usage = U});
     noise_ = dev_.createImage({.w = 256, .h = 256, .fmt = VK_FORMAT_R8G8B8A8_UNORM, .usage = U, .mips = 5});
-    fontImg_ = dev_.createImage({.w = Font::SIZE, .h = Font::SIZE, .fmt = VK_FORMAT_R8_UNORM, .usage = U});
+    fontImg_ = dev_.createImage({.w = Font::W, .h = Font::H, .fmt = VK_FORMAT_R8_UNORM, .usage = U});
     picImg_ = dev_.createImage({.w = PICS, .h = PICS, .fmt = VK_FORMAT_R8G8B8A8_UNORM, .usage = U});
     // ノイズ: R=白色, G=滑らか(周期16), B=fbm(周期4), A=セル状
     std::vector<u32> px(256 * 256);
@@ -631,14 +631,14 @@ void Renderer::upload(const ChunkStatics& c) {
 void Renderer::flushUploads(VkCommandBuffer cmd) {
     if (font.dirty0 < font.dirty1) {
         int h = font.dirty1 - font.dirty0;
-        RingAlloc a = dev_.ring((u64)h * Font::SIZE, 16);
+        RingAlloc a = dev_.ring((u64)h * Font::W, 16);
         if (a.p) {
-            std::memcpy(a.p, &font.pix[(size_t)font.dirty0 * Font::SIZE], (size_t)h * Font::SIZE);
+            std::memcpy(a.p, &font.pix[(size_t)font.dirty0 * Font::W], (size_t)h * Font::W);
             transition(cmd, fontImg_, Use::CopyDst);
-            VkBufferImageCopy bc{a.off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, font.dirty0, 0}, {(u32)Font::SIZE, (u32)h, 1}};
+            VkBufferImageCopy bc{a.off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, font.dirty0, 0}, {(u32)Font::W, (u32)h, 1}};
             vkCmdCopyBufferToImage(cmd, dev_.cur().ring.h, fontImg_.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
             transition(cmd, fontImg_, Use::Sample);
-            font.dirty0 = Font::SIZE;
+            font.dirty0 = Font::H;
             font.dirty1 = 0;
         }
     }

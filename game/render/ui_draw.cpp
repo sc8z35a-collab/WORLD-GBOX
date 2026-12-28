@@ -1,5 +1,9 @@
 #include "game/render/ui_draw.h"
 
+#include <numeric>
+
+#include "engine/core/bytes.h"
+
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #pragma clang diagnostic push
@@ -14,7 +18,16 @@ struct FontImpl {
     f32 scale;
 };
 
-bool Font::load(const u8* data, size_t n) {
+namespace {
+constexpr u32 BAKED = 0x46424247;  // "GBBF"
+struct Baked {
+    u32 cp;
+    Font::Glyph g;
+};
+}  // namespace
+
+// 作り置きの中身: 印、em、余白、幅、行数、字の数、字の表、画素 (圧縮)
+bool Font::load(const u8* data, size_t n, std::span<const u8> baked) {
     data_.assign(data, data + n);
     f_ = {new FontImpl, [](FontImpl* p) { delete p; }};
     if (!stbtt_InitFont(&f_->info, data_.data(), stbtt_GetFontOffsetForIndex(data_.data(), 0))) return false;
@@ -26,57 +39,120 @@ bool Font::load(const u8* data, size_t n) {
     f32 s = 1.f / (ascent - descent);
     ascent *= s;
     descent *= s;
-    pix.assign(SIZE * SIZE, 0);
+    pix.assign((size_t)W * H, 0);
+    map_.clear();
+    x_ = y_ = fixed_ = 1;
+    row_ = 0;
+    made_.clear();
     dirty0 = 0;
-    dirty1 = SIZE;
+    dirty1 = H;
+    if (baked.empty()) return true;
+    ByteReader r(baked.data(), baked.size());
+    const u32 magic = r.pod<u32>(), em = r.pod<u32>(), pad = r.pod<u32>(), wide = r.pod<u32>(), rows = r.pod<u32>(), count = r.pod<u32>();
+    std::vector<Baked> list(magic == BAKED && count < 20000 ? count : 0);
+    std::vector<u8> px;
+    if (magic != BAKED || em != (u32)EM || pad != (u32)PAD || wide != (u32)W || rows > (u32)H || !r.raw(list.data(), list.size() * sizeof(Baked))
+        || !zunpack(r.p, r.left(), px) || px.size() != (size_t)rows * W) {
+        logf("文字の作り置きが読めません。その場で作ります");
+        return true;
+    }
+    std::memcpy(pix.data(), px.data(), px.size());
+    for (const Baked& b : list) map_[b.cp] = b.g;
+    y_ = fixed_ = (int)rows;
     return true;
+}
+
+Font::Shape Font::shape(u32 cp) const {
+    Shape s;
+    s.g.ok = true;
+    const int gi = stbtt_FindGlyphIndex(&f_->info, (int)cp);
+    int adv, lsb, xo = 0, yo = 0;
+    stbtt_GetGlyphHMetrics(&f_->info, gi, &adv, &lsb);
+    s.g.adv = (f32)adv * f_->scale / EM;
+    u8* sdf = stbtt_GetGlyphSDF(&f_->info, f_->scale, gi, PAD, 128, 128.f / PAD, &s.w, &s.h, &xo, &yo);
+    if (!sdf) return s;
+    s.px.assign(sdf, sdf + (size_t)s.w * (size_t)s.h);
+    stbtt_FreeSDF(sdf, nullptr);
+    s.g.ox = (f32)xo / EM;
+    s.g.oy = (f32)yo / EM;
+    s.g.w = (f32)s.w / EM;
+    s.g.h = (f32)s.h / EM;
+    return s;
+}
+bool Font::put(Shape& s) {
+    if (s.px.empty()) return true;
+    if (x_ + s.w + 1 > W) {
+        x_ = 1;
+        y_ += row_ + 1;
+        row_ = 0;
+    }
+    if (y_ + s.h + 1 > H) return false;
+    for (int j = 0; j < s.h; j++) std::memcpy(&pix[(size_t)(y_ + j) * W + (size_t)x_], &s.px[(size_t)j * (size_t)s.w], (size_t)s.w);
+    s.g.u0 = (f32)x_ / W;
+    s.g.v0 = (f32)y_ / H;
+    s.g.u1 = (f32)(x_ + s.w) / W;
+    s.g.v1 = (f32)(y_ + s.h) / H;
+    dirty0 = tmin(dirty0, y_);
+    dirty1 = tmax(dirty1, y_ + s.h);
+    x_ += s.w + 1;
+    row_ = tmax(row_, s.h);
+    return true;
+}
+
+void putCp(std::string& s, u32 v) {  // 番号を UTF-8 で足す
+    if (v < 0x80) {
+        s += (char)v;
+        return;
+    }
+    const int n = v < 0x800 ? 1 : (v < 0x10000 ? 2 : 3);
+    static constexpr u32 HEAD[4] = {0, 0xc0, 0xe0, 0xf0};
+    s += (char)(HEAD[n] | v >> (6 * n));
+    for (int i = n - 1; i >= 0; i--) s += (char)(0x80 | (v >> (6 * i) & 0x3f));
 }
 
 const Font::Glyph& Font::glyph(u32 cp) {
     auto it = map_.find(cp);
     if (it != map_.end()) return it->second;
-    Glyph g;
-    g.ok = true;
-    int gi = stbtt_FindGlyphIndex(&f_->info, (int)cp);
-    if (!gi && cp != '?' && cp != ' ') {
-        Glyph q = glyph('?');
+    if (cp != '?' && cp != ' ' && !stbtt_FindGlyphIndex(&f_->info, (int)cp)) {
+        const Glyph q = glyph('?');
         return map_[cp] = q;
     }
-    int adv, lsb;
-    stbtt_GetGlyphHMetrics(&f_->info, gi, &adv, &lsb);
-    g.adv = (f32)adv * f_->scale / EM;
-    int w = 0, h = 0, xo = 0, yo = 0;
-    u8* sdf = stbtt_GetGlyphSDF(&f_->info, f_->scale, gi, PAD, 128, 128.f / PAD, &w, &h, &xo, &yo);
-    if (sdf) {
-        if (x_ + w + 1 > SIZE) {
-            x_ = 1;
-            y_ += row_ + 1;
-            row_ = 0;
-        }
-        if (y_ + h + 1 > SIZE) {  // 満杯: 作り直す (使う字は次のフレームで戻る)
-            map_.clear();
-            std::fill(pix.begin(), pix.end(), (u8)0);
-            x_ = y_ = 1;
-            row_ = 0;
-            dirty0 = 0;
-            dirty1 = SIZE;
-        }
-        for (int j = 0; j < h; j++) std::memcpy(&pix[(size_t)(y_ + j) * SIZE + (size_t)x_], sdf + j * w, (size_t)w);
-        g.u0 = (f32)x_ / SIZE;
-        g.v0 = (f32)y_ / SIZE;
-        g.u1 = (f32)(x_ + w) / SIZE;
-        g.v1 = (f32)(y_ + h) / SIZE;
-        g.ox = (f32)xo / EM;
-        g.oy = (f32)yo / EM;
-        g.w = (f32)w / EM;
-        g.h = (f32)h / EM;
-        dirty0 = tmin(dirty0, y_);
-        dirty1 = tmax(dirty1, y_ + h);
-        x_ += w + 1;
-        row_ = tmax(row_, h);
-        stbtt_FreeSDF(sdf, nullptr);
+    if (made_.size() < 256) putCp(made_, cp);
+    Shape s = shape(cp);
+    if (!put(s)) {  // 満杯: 足した字だけを片づけて作り直す (使う字は次のフレームで戻る)
+        const f32 v = (f32)fixed_ / H;
+        std::erase_if(map_, [&](const auto& e) { return e.second.w > 0 && e.second.v0 >= v; });
+        std::fill(pix.begin() + (long)fixed_ * W, pix.end(), (u8)0);
+        x_ = 1;
+        y_ = fixed_;
+        row_ = 0;
+        dirty0 = tmin(dirty0, fixed_);
+        dirty1 = H;
+        put(s);
     }
-    return map_[cp] = g;
+    return map_[cp] = s.g;
+}
+
+std::vector<u8> Font::bake(std::span<const u32> cps, JobSystem& js) {
+    std::vector<Shape> all(cps.size());
+    js.parallelFor((int)cps.size(), 8, [&](int b, int e, int) {
+        for (int i = b; i < e; i++) all[(size_t)i] = shape(cps[(size_t)i]);
+    });
+    std::vector<int> order(cps.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return all[(size_t)a].h > all[(size_t)b].h; });  // 高さの近い字を同じ段に
+    std::vector<Baked> list;
+    for (const int i : order) {
+        if (!put(all[(size_t)i])) return {};
+        list.push_back({cps[(size_t)i], all[(size_t)i].g});
+    }
+    const u32 rows = (u32)(y_ + row_ + 1);
+    ByteWriter w;
+    for (const u32 v : {BAKED, (u32)EM, (u32)PAD, (u32)W, rows, (u32)list.size()}) w.pod(v);
+    w.raw(list.data(), list.size() * sizeof(Baked));
+    const std::vector<u8> z = zpack(pix.data(), (size_t)rows * W, 9);
+    w.raw(z.data(), z.size());
+    return std::move(w.buf);
 }
 
 u32 nextCp(const char*& p) {

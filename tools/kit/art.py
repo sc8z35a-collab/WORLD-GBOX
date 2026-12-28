@@ -18,7 +18,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import build, core
+from . import build, core, font
 from .core import CONF, ROOT, Fail, good, note, run, say, step, work
 from .form import essence
 
@@ -100,7 +100,7 @@ def stale() -> list[str]:
 def assets(kind: str = "raw") -> Path:
     """検証用プログラムに見せる素材の置き場 (絵へのつなぎと、文字の形)。kind: raw 圧縮なし / phone スマホと同じ形"""
     d = work("assets", kind, make=True)
-    links = {n: work("art", kind) / n for n in PACKS} | {"icons.gbi": work("art/icons.gbi"), "font.ttf": ROOT / CONF["assets"]["font"]}
+    links = {n: work("art", kind) / n for n in PACKS} | {"icons.gbi": work("art/icons.gbi"), "font.ttf": font.TTF, "font.gbf": font.make()}
     lack = [n for n, t in links.items() if not t.exists()]
     if lack:
         raise Fail(f"絵がまだありません: {', '.join(lack)}", "tools/gbox art で描けます (はじめの 1 回は 20 分ほど)")

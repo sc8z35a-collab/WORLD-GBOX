@@ -31,6 +31,7 @@ tools/gbox apk                            # out/WorldGBOX-<版>.apk
 | 足りない物を調べる・用意する | `gbox doctor` `gbox setup` | [準備](setup.md) |
 | C++ を組み立てる | `gbox build` | [試験](test.md#組み立ての種類) |
 | C++ の並べ方をそろえる | `gbox format` | [試験](test.md#並べ方) |
+| 画面で使う字の形を、前もって作る | `gbox font` | [絵](art.md#文字の形) |
 | ゲームの絵を描く、見本を並べる | `gbox art` `gbox sheet` `gbox colors` `gbox appicon` | [絵](art.md) |
 | 効果音と曲を書き出す、絵と数字で確かめる | `gbox sound` `gbox spec` `gbox roll` | [音](sound.md) |
 | APK を作る、署名の鍵を作る | `gbox apk` `gbox key` | [APK と鍵](apk.md) |

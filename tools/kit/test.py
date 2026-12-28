@@ -105,31 +105,6 @@ def _(c):
     return f"道具 {len(helps)}・説明書 {len(docs):,} 文字・ファイル {len(names)}"
 
 
-def cmap(font: Path) -> set[int]:
-    """文字の形のファイル (TrueType) が持っている、文字の番号の集まり"""
-    d = font.read_bytes()
-    tables = {d[12 + 16 * i:16 + 16 * i]: struct.unpack(">II", d[20 + 16 * i:28 + 16 * i]) for i in range(struct.unpack(">H", d[4:6])[0])}
-    base, have = tables[b"cmap"][0], set()
-    for i in range(struct.unpack(">H", d[base + 2:base + 4])[0]):
-        o = base + struct.unpack(">I", d[base + 8 + 8 * i:base + 12 + 8 * i])[0]
-        kind = struct.unpack(">H", d[o:o + 2])[0]
-        if kind == 12:
-            for k in range(struct.unpack(">I", d[o + 12:o + 16])[0]):
-                a, b, g = struct.unpack(">III", d[o + 16 + 12 * k:o + 28 + 12 * k])
-                have.update(v for v in range(a, b + 1) if g + v - a)
-        elif kind == 4:
-            n = struct.unpack(">H", d[o + 6:o + 8])[0] // 2
-            col = lambda at: struct.unpack(f">{n}H", d[o + at:o + at + 2 * n])                       # noqa: E731
-            end, start, delta, ro = col(14), col(16 + 2 * n), col(16 + 4 * n), 16 + 6 * n
-            off = col(ro)
-            for k in range(n):
-                for v in range(start[k], end[k] + 1):
-                    g = v + delta[k] & 0xFFFF if not off[k] else struct.unpack(">H", d[(p := o + ro + 2 * k + off[k] + 2 * (v - start[k])):p + 2])[0]
-                    if g and v != 0xFFFF:
-                        have.add(v)
-    return have
-
-
 @case("form", "C++ の並べ方が、決まり (.clang-format) どおり")
 def _(c):
     from . import form
@@ -140,14 +115,8 @@ def _(c):
 
 @case("font", "文字: 画面に出る文字が、全部フォントに入っている (なければ ? になる)")
 def _(c):
-    have, used = cmap(ROOT / CONF["assets"]["font"]), {}
-    for f in sorted([*(ROOT / CONF["assets"]["data"]).glob("*.txt"), *(ROOT / "game").rglob("*.cpp"), *(ROOT / "game").rglob("*.h")]):
-        t = f.read_text(encoding="utf-8")
-        if f.suffix != ".txt":                                                        # ソースは、"…" の中だけ
-            t = "".join(re.findall(r'"((?:[^"\\\n]|\\.)*)"', re.sub(r"//[^\n]*", "", t)))
-        for ch in t:
-            if ord(ch) > 0x7E:
-                used.setdefault(ch, f.relative_to(ROOT))
+    from . import font
+    have, used = font.cmap(), font.used()
     lost = {ch: f for ch, f in used.items() if ord(ch) not in have}
     need(not lost, "フォントにない文字: " + "・".join(f"{ch}(U+{ord(ch):04X} {f})" for ch, f in list(lost.items())[:20]))
     return f"使っている文字 {len(used):,} 種・フォントの文字 {len(have):,} 種"

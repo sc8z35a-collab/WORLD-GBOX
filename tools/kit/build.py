@@ -64,7 +64,7 @@ def program(which: str, kind: str = "host") -> Path:
 def cmd_build(args) -> int:
     for kind in args.kind or ["host"]:
         abi = {"arm64": "arm64-v8a"}.get(kind, kind)
-        goals = args.target or ([PROGRAMS[k] for k in ("play", "shot", "sim", "sound", "unit", "art")] if abi in KINDS else [core.APP["library"]])
+        goals = args.target or ([PROGRAMS[k] for k in ("play", "shot", "sim", "sound", "unit", "font", "art")] if abi in KINDS else [core.APP["library"]])
         with step(f"{kind}: {' '.join(goals)}"):
             b = build(abi, *goals, show=True)
         good(f"{b}")
