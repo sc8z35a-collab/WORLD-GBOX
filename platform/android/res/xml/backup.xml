@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 機種変更のときは、セーブと設定も移す。クラウドの控えには、大きさの上限があるので設定だけを入れる -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="config.txt" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="." />
+    </device-transfer>
+</data-extraction-rules>

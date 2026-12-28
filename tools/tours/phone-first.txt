@@ -1,0 +1,60 @@
+# はじめて開いた人と同じ道を、仮想スマホで通る。
+#   tools/gbox phone do tools/tours/phone-first.txt
+# 速い機械で 3 分ほど。KVM のない機械では 1 時間近くかかる
+dp
+open
+until "GPU [0-9.]+ ミリ秒" 1200        # 1 枚目が出た (setprop debug.gbox.trace 1 が要る)
+wait 8
+check alive
+check front
+shot 01-title
+
+tap 232 628                      # 「新しい世界」
+wait 3
+shot 02-new
+tap 232 951                      # 「この世界を作る」
+until "遊び始めました" 1200
+wait 6
+shot 03-play
+
+tap 232 500                      # 人か地面を押す
+wait 3
+shot 04-tap
+back
+wait 1
+tap 433 65                       # ☰
+wait 3
+shot 05-menu
+back
+wait 1
+pinch 232 520 90 330             # 2 本指で大きく
+wait 3
+shot 06-near
+drag 330 520 130 520 .4          # 1 本指で動かす
+wait 2
+tap 30 945                       # 下の帯: よく使う力
+wait 2
+shot 07-dock
+back
+
+home                             # 画面を離れる → 世界は進み続け、お知らせが出る
+until "画面を離れました: 計算は続けます" 60
+wait 12
+check alive
+check service
+shot 08-away
+open                             # 戻る
+until "画面へ戻りました" 60
+wait 6
+check alive
+shot 09-back
+
+rotate 1
+wait 6
+shot 10-side
+rotate 0
+wait 6
+shot 11-last
+check alive
+check front
+check nolog "GPU が止まりました|秒たっても終わりません|FATAL|atlas"

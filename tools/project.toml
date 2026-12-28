@@ -1,0 +1,51 @@
+# 道具箱の設定。World GBOX だけの名前や数は、全部ここに書く。
+# ほかのゲームで道具箱を使うときは、tools/ をそのままコピーして、このファイルを書きかえる (docs/tools/README.md の「ほかのゲームで使う」)。
+
+[app]
+name = "World GBOX"
+package = "app.worldgbox"
+activity = ".MainActivity"
+library = "worldgbox"                       # CMake の目標の名前。lib<名前>.so になる
+version_file = "platform/android/version.txt"
+file_name = "WorldGBOX"                     # out/<名前>-<版>.apk
+log_tags = ["GBOX"]                         # logcat で見る印
+crash_file = "files/crash.txt"              # 落ちたときに、アプリが自分で書く記録
+
+[build]                                     # CMakeLists.txt にある、このパソコンで動く検証用プログラム
+play = "gbox_play"                          # アプリ全体を台本どおりに動かす
+shot = "gbox_headless"                      # 世界を 1 枚写す
+sim = "gbox_sim"                            # 画面なしで世界だけを進める
+sound = "gbox_sound"                        # 音を書き出す
+art = "artgen"                              # 絵のエンジン
+font = "gbox_font"                          # 画面で使う字の形を、前もって作る
+unit = "gbox_unit"                          # 小さな部品の試験
+
+[android]                                   # Google の部品の版。変えるときは、ここだけを変えて `tools/gbox setup` をやり直す
+api = 37
+release = "17"                              # 人に見せる版の名前
+platform = "android-37.0"
+build_tools = "37.0.0"
+ndk = "30.0.16248370"
+cmdline_tools = "24.0"
+system_image = "system-images;android-37.0;default;x86_64"
+dir = "platform/android"                    # AndroidManifest.xml ・ res ・ java のある所
+
+[assets]                                    # APK に入れる物 (入れる名前 = 元の場所)。atlas と icons は `tools/gbox art` が作る
+font = "assets/fonts/ZenMaruGothic-Bold.ttf"
+license = "assets/fonts/ZenMaruGothic-OFL.txt"
+data = "assets/data"
+packs = ["atlas.gbp", "atlas_hd.gbp", "icons.gbi"]
+
+[phone]                                     # 仮想スマホの形。POCO F7 (1280x2772) の半分の画素で、同じ縦横の比
+name = "gbox"
+size = "640x1386"
+density = 220
+ram = 5120                                  # MB
+cores = 4
+data = 6                                    # GB
+port = 5584
+
+[worlds]                                    # 試験に使う世界。`tools/gbox worlds` が作る (gbox_sim の引数)
+lv1 = "--size 256 --seed 7 --years 40 --every 40"
+lv5 = "--size 256 --seed 7 --years 25 --every 25 --level 5 --people 1500"
+lv9 = "--size 256 --seed 9 --years 20 --every 20 --level 9 --people 3000"
