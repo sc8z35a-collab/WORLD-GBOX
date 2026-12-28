@@ -78,6 +78,22 @@ struct Sym {
         b.z += 1.12f;
         g.beam(a, b, r0, mm, r1);
     }
+    // 正面から見て丸い、ふくらんだ円。玉 (ball) は奥行きの分だけ縦に伸びて、卵に見える
+    void coin(f32 x, f32 z, f32 r, M a, f32 bulge = .30f, f32 y = 0) {
+        vol([&](vec3 q) {
+            const f32 d = std::hypot(q.x - x, q.z - z) / r;
+            return d < 1 && q.y < y + .10f && q.y > y - bulge * std::sqrt(1 - d * d) ? (int)a : -1;
+        });
+    }
+    // ふくらんだ円の上にはる、顔などの模様。fn(x, z) は、見た目の中心からの場所
+    template<class F> void onCoin(f32 r, F&& fn, f32 bulge = .30f) {
+        vol([&](vec3 q) {
+            const f32 d = std::hypot(q.x, q.z) / r;
+            if (d >= .98f) return -1;
+            const f32 y = -bulge * std::sqrt(1 - d * d);
+            return q.y > y - .05f && q.y < y + .06f ? (int)fn(q.x, q.z + q.y + bulge * .5f) : -1;
+        });
+    }
     void ring(f32 R0, f32 r, M a, f32 y = 0, f32 cx = 0, f32 cz = 0) {
         vol([&](vec3 q) {
             f32 d = std::hypot(q.x - cx, q.z - cz) - R0;
@@ -508,8 +524,12 @@ const std::vector<Def>& defs() {
         });
         S("moon", [](Sym& s) {
             M y = s.m(0xf4ecc0, Pat::Noise, .2f);
-            s.vol([&](vec3 q) { return std::sqrt(dot(q, q)) < .88f && std::hypot(q.x - .42f, q.z - .22f) > .74f ? (int)y : -1; });
-            s.star(s.glow(0xfff4b0), .20f, -.2f, 0, .55f, .35f);
+            s.vol([&](vec3 q) {
+                const f32 a = std::hypot(q.x + .06f, q.z) - .90f, b = .74f - std::hypot(q.x - .40f, q.z - .20f), d = tmax(a, b);
+                return d < 0 && std::fabs(q.y) < .06f + .20f * std::sqrt(sat(-d / .20f)) ? (int)y : -1;
+            });
+            s.star(s.glow(0xfff4b0), .30f, -.2f, 0, .42f, .24f, 5, .45f);
+            s.star(s.glow(0xfff4b0), .15f, -.2f, 0, .80f, .66f, 4, .35f);
         });
         S("rainbow", [](Sym& s) {
             u32 c[6] = {0xf0503c, 0xf8a03a, 0xf8e04a, 0x5ac85a, 0x4a9af0, 0x9a6ae0};
@@ -773,10 +793,18 @@ const std::vector<Def>& defs() {
             s.star(s.glow(0xffe88a), .30f, -.1f, .08f, 0, .62f, 4, .35f);
         });
         S("fertility", [](Sym& s) {
-            s.heart(s.m(0xf06a9a, Pat::Plain, .6f), .72f, .20f);
-            M e = s.m(0xfdf4e4, Pat::Plain, .3f);
-            s.ell(-.52f, -.2f, -.48f, .26f, .22f, .34f, e);
-            s.ell(.52f, -.2f, -.48f, .26f, .22f, .34f, e);
+            M n = s.m(0x9a6a3a, Pat::Thatch, .1f), e = s.m(0xfdf0dc, Pat::Plain, .4f), b = s.m(0x9ad0f0, Pat::Plain, .4f);
+            s.ell(-.36f, -.05f, -.10f, .26f, .20f, .32f, e);  // 巣の中の卵
+            s.ell(.36f, -.05f, -.10f, .26f, .20f, .32f, e);
+            s.ell(0, -.16f, -.02f, .28f, .20f, .35f, b);
+            s.vol([&](vec3 q) {
+                const f32 z = (q.z + .92f) / .72f;
+                return z > 0 && z < 1 && std::hypot(q.x, q.y * 1.7f) < .52f + .42f * std::sqrt(z)
+                        && (z < .55f || std::hypot(q.x, q.y * 1.7f) > .40f || q.y < 0)
+                    ? (int)n
+                    : -1;
+            });
+            s.heart(s.m(0xf06a9a, Pat::Plain, .6f), .40f, .66f);
         });
         S("immortal", [](Sym& s) {
             M g2 = s.gold();
@@ -788,10 +816,16 @@ const std::vector<Def>& defs() {
             });
         });
         S("idea", [](Sym& s) {
-            M y = s.glow(0xffec8a);
-            s.ball(0, 0, .22f, .56f, y);
-            s.g.cyl({0, 0, .42f}, .26f, .38f, s.steel());
-            s.g.cyl({0, 0, .30f}, .16f, .14f, s.dark());
+            M y = s.glow(0xffe88a);
+            s.coin(0, .24f, .60f, y, .26f);
+            s.plate(-.14f, .10f, [&](f32 x, f32 z) { return z < -.20f && z > -.50f && std::fabs(x) < .30f - (z < -.38f ? .04f : 0) ? (int)y : -1; });
+            for (int i = 0; i < 3; i++)
+                s.g.rbox({-.27f + .04f * (f32)i, -.16f, .50f - .13f * (f32)i}, {.27f - .04f * (f32)i, .12f, .60f - .13f * (f32)i}, .03f,
+                    i == 2 ? s.dark() : s.steel());
+            for (int i = 0; i < 5; i++) {  // 光
+                const f32 a = -PI * .5f + (f32)i * PI / 4, c = std::sin(a), n = std::cos(a);
+                s.bar({c * .74f, 0, .24f + n * .74f}, {c * .94f, 0, .24f + n * .94f}, .05f, y);
+            }
         });
         S("luck", [](Sym& s) {
             M c = s.m(0x3fb04a, Pat::Leaves, .3f);
@@ -1127,22 +1161,29 @@ const std::vector<Def>& defs() {
             p(0, -.15f, 1.0f, b);
         });
         S("smile", [](Sym& s) {
-            M y = s.m(0xffd24a, Pat::Plain, .3f), k = s.m(0x4a3020);
-            s.ball(0, 0, 0, .84f, y);
-            for (f32 q : {-1.f, 1.f}) s.ell(q * .30f, -.74f, .20f, .09f, .14f, .15f, k);
-            s.vol([&](vec3 q) {
-                f32 d = std::hypot(q.x, q.z - .02f);
-                return d > .40f && d < .52f && q.z < -.10f && q.y < -.5f && dot(q, q) < .86f * .86f ? (int)k : -1;
+            M y = s.m(0xffd24a, Pat::Plain, .3f), k = s.m(0x4a3020, Pat::Plain, 0), p = s.m(0xf59a6a, Pat::Plain, 0);
+            s.coin(0, 0, .92f, y);
+            s.onCoin(.92f, [&](f32 x, f32 z) {
+                const f32 X = std::fabs(x);
+                if (std::hypot(X - .32f, (z - .20f) * .72f) < .11f) return (int)k;
+                if (std::hypot((X - .60f) * .8f, z + .12f) < .11f) return (int)p;
+                const f32 d = std::hypot(x, z - .02f);
+                return z < -.14f && d > .40f && d < .53f ? (int)k : -1;
             });
         });
         S("army", [](Sym& s) {
-            M b = s.m(0x9aa6b2, Pat::Plate, .7f), k = s.m(0x20242c), r = s.m(0xd8344a, Pat::Feather);
-            s.vol([&](vec3 q) { return sq(q.x / .66f) + sq(q.y / .60f) + sq((q.z - .05f) / .78f) < 1 && q.z > -.72f ? (int)b : -1; });
-            s.g.box({-.52f, -.70f, 1.02f}, {.52f, -.40f, 1.16f}, k);
-            s.g.box({-.05f, -.68f, .45f}, {.05f, -.42f, 1.02f}, k);
-            s.vol([&](vec3 q) {
-                f32 e = std::hypot(q.y * .9f, q.z - .05f);
-                return std::fabs(q.x) < .10f && e > .76f && e < 1.06f && q.z > .2f ? (int)r : -1;
+            M b = s.m(0xaab6c4, Pat::Metal, .7f), k = s.m(0x20242c, Pat::Plain, 0), g0 = s.gold(), r = s.m(0xd8344a, Pat::Feather);
+            s.vol([&](vec3 q) {  // 正面を向いたかぶと
+                const f32 z = q.z, x = std::fabs(q.x),
+                          w = z > .10f ? .66f * std::sqrt(tmax(0.f, 1 - sq((z - .10f) / .62f))) : .66f - .16f * (.10f - z) / .94f;
+                if (z < -.84f || z > .72f || x > w || q.y > .12f || q.y < -.30f * std::sqrt(tmax(0.f, 1 - sq(x / tmax(.05f, w))))) return -1;
+                if (z < .02f && z > -.18f && x < .50f) return (int)k;  // 目の所
+                if (z <= -.18f && x < .07f) return (int)k;
+                return (int)(std::fabs(z - .12f) < .06f || (x > w - .09f && z < .1f) ? g0 : b);
+            });
+            s.vol([&](vec3 q) {  // 羽かざり
+                const f32 z = q.z - .60f, x = std::fabs(q.x);
+                return z > 0 && z < .44f && x < .16f + z * .55f - z * z * .5f && std::fabs(q.y) < .10f ? (int)r : -1;
             });
         });
         S("culture", [](Sym& s) {
@@ -1278,11 +1319,13 @@ const std::vector<Def>& defs() {
         });
         S("star", [](Sym& s) { s.star(s.m(0xffd24a, Pat::Plain, .5f), .98f, -.2f, .2f); });
         S("dice", [](Sym& s) {
-            s.g.rbox({-.62f, -.55f, .45f}, {.62f, .55f, 1.65f}, .14f, s.m(0xf6f2ea, Pat::Plain, .4f));
-            M k = s.m(0xd8344a);
-            for (int i = -1; i <= 1; i++) s.ell((f32)i * .32f, -.56f, -.07f + (f32)i * .32f, .11f, .06f, .11f, k);
-            for (f32 x : {-.28f, .28f})
-                for (f32 y : {-.24f, .24f}) s.ell(x, y, .54f, .10f, .09f, .06f, k);
+            M a = s.m(0xfaf6ee, Pat::Plain, .4f), k = s.m(0xd8344a, Pat::Plain, 0), b = s.m(0x2f6fc0, Pat::Plain, 0);
+            // 奥行きは絵の上へ伸びるので、上の面は低くしておく
+            s.g.rbox({-.74f, -.24f, .30f}, {.74f, .24f, 1.72f}, .16f, a);
+            for (f32 x : {-1.f, 1.f})
+                for (f32 z : {-1.f, 1.f}) s.ell(x * .38f, -.24f, -.11f + z * .38f, .145f, .05f, .145f, k);
+            s.ell(0, -.24f, -.11f, .145f, .05f, .145f, k);
+            for (f32 x : {-.32f, .32f}) s.ell(x, .02f, .60f, .13f, .10f, .04f, b);
         });
         S("clock", [](Sym& s) {
             s.vol([&](vec3 q) {
@@ -1884,10 +1927,9 @@ const std::vector<Def>& defs() {
         auto Face = [&](const char* n, u32 col, int eye, int mouth,
                         std::function<void(Sym&)> more) {  // eye 0 点 1 閉じる 2 するどい 3 丸く見開く / mouth 0 笑顔 1 小さい丸 2 一文字 3 波
             S(n, [=](Sym& s) {
-                s.ell(0, .1f, -.06f, .80f, .42f, .80f, s.m(col, Pat::Plain, .4f));
+                s.coin(0, -.06f, .86f, s.m(col, Pat::Plain, .4f));
                 M k = s.m(0x2a2226, Pat::Plain, 0), w = s.m(0xffffff);
-                s.plate(-.46f, -.18f, [&](f32 x, f32 z) {
-                    z += .06f;
+                s.onCoin(.86f, [&](f32 x, f32 z) {
                     const f32 X = std::fabs(x) - .30f, Z = z - .14f;
                     if (eye == 0 && std::hypot(X, Z * .7f) < .10f) return (int)k;
                     if (eye == 1 && std::fabs(X) < .16f && std::fabs(Z + X * X * 3.f - .02f) < .04f) return (int)k;
@@ -1922,9 +1964,9 @@ const std::vector<Def>& defs() {
         });
         Face("status_2", 0xf08a4a, 2, 0, [](Sym& s) {
             M r = s.m(0xe03a2a, Pat::Cloth);
-            s.vol([&](vec3 q) { return std::fabs(q.z - .42f) < .11f && std::hypot(q.x / .80f, (q.y - .1f) / .46f) < 1.02f ? (int)r : -1; });
-            s.bar({.70f, .1f, .42f}, {1.04f, .1f, .66f}, .08f, r);
-            s.bar({.70f, .1f, .40f}, {1.06f, .1f, .30f}, .08f, r);
+            s.vol([&](vec3 q) { return std::fabs(q.z - .50f) < .11f && std::hypot(q.x / .80f, (q.y - .02f) / .40f) < .94f ? (int)r : -1; });
+            s.bar({.70f, 0, .50f}, {1.02f, 0, .74f}, .08f, r);
+            s.bar({.70f, 0, .48f}, {1.04f, 0, .36f}, .08f, r);
         });
         Face("status_3", 0xa8c0e8, 3, 3, [](Sym& s) { s.ell(.66f, -.24f, .40f, .10f, .08f, .16f, s.m(0x6ad0ff, Pat::Plain, .9f)); });
         S("status_4", [](Sym& s) {
@@ -1979,10 +2021,9 @@ const std::vector<Def>& defs() {
             s.g.box({-.50f, -.47f, 1.80f}, {.64f, -.43f, 1.88f}, g0);
         });
         S("anger", [](Sym& s) {
-            s.ell(0, .1f, -.06f, .80f, .42f, .80f, s.m(0xe8503c, Pat::Plain, .4f));
+            s.coin(0, -.06f, .86f, s.m(0xe8503c, Pat::Plain, .4f));
             M k = s.m(0x2a1416, Pat::Plain, 0);
-            s.plate(-.46f, -.18f, [&](f32 x, f32 z) {
-                z += .06f;
+            s.onCoin(.86f, [&](f32 x, f32 z) {
                 const f32 X = std::fabs(x) - .30f, Z = z - .10f;
                 if (std::hypot(X, Z) < .10f || (std::fabs(X) < .20f && std::fabs(Z - .20f - X * .6f) < .055f)) return (int)k;
                 const f32 d = std::hypot(x, z + .52f);
@@ -2031,15 +2072,16 @@ const std::vector<Def>& defs() {
             s.bar({-.72f, 0, -.72f}, {-.86f, 0, -.86f}, .07f, k, .015f);
         });
         S("bell", [](Sym& s) {
-            M g0 = s.gold();
-            s.vol([&](vec3 q) {
-                const f32 z = q.z + .52f;
-                if (z < 0 || z > 1.18f) return -1;
-                const f32 r = z < .16f ? .72f - z * .8f : .56f * std::sqrt(tmax(0.f, 1 - sq((z - .16f) / 1.04f))) + .04f;
-                return std::hypot(q.x, q.y) < r ? (int)g0 : -1;
+            M g0 = s.gold(), k = s.m(0xa8641e, Pat::Metal, .5f);
+            s.vol([&](vec3 q) {  // つり鐘の形: 細い肩から、すそへ広がる
+                const f32 z = (q.z + .50f) / 1.16f;
+                if (z < 0 || z > 1) return -1;
+                const f32 r = z < .10f ? .80f - z * .6f : .40f + .34f * std::pow(1 - z, 2.2f) + .05f * (1 - z),
+                          top = z > .80f ? std::sqrt(tmax(0.f, 1 - sq((z - .80f) / .20f))) : 1.f;
+                return std::hypot(q.x, q.y * 1.9f) < r * top ? (int)(z < .10f || (z > .20f && z < .26f) ? k : g0) : -1;
             });
-            s.ball(0, 0, -.62f, .16f, s.m(0xb87a2a, Pat::Metal, .5f));
-            s.ball(0, 0, .72f, .12f, g0);
+            s.ring(.12f, .055f, k, 0, 0, .78f);
+            s.ell(0, -.06f, -.62f, .20f, .12f, .20f, k);
         });
         S("sound", [](Sym& s) {
             M d = s.m(0x6a7a90, Pat::Metal, .5f), w = s.glow(0x9ae8ff);
@@ -2054,16 +2096,19 @@ const std::vector<Def>& defs() {
             });
         });
         S("family", [](Sym& s) {
-            M l = s.m(0x8a6a48, Pat::Bark), a = s.m(0xf0a05a, Pat::Plain, .4f), b = s.m(0x6ab0f0, Pat::Plain, .4f),
-              c = s.m(0x8ad86a, Pat::Plain, .4f);
-            s.g.box({-.06f, -.06f, .72f}, {.06f, .06f, 1.70f}, l);
-            s.g.box({-.56f, -.06f, 1.64f}, {.56f, .06f, 1.76f}, l);
-            s.g.box({-.68f, -.06f, .72f}, {.68f, .06f, .84f}, l);
-            for (f32 q : {-1.f, 1.f}) {
-                s.ball(q * .56f, 0, .58f, .30f, q < 0 ? a : b);
-                s.ball(q * .68f, 0, -.52f, .26f, c);
-            }
-            s.ball(0, 0, -.60f, .26f, c);
+            M l = s.m(0x8a6a48, Pat::Bark), k = s.m(0x3a2a22, Pat::Plain, 0);
+            s.g.box({-.05f, -.04f, .86f}, {.05f, .06f, 1.66f}, l);
+            s.g.box({-.50f, -.04f, 1.60f}, {.50f, .06f, 1.70f}, l);
+            s.g.box({-.66f, -.04f, .80f}, {.66f, .06f, .90f}, l);
+            for (f32 q : {-1.f, 0.f, 1.f}) s.g.box({q * .62f - .05f, -.04f, .60f}, {q * .62f + .05f, .06f, .90f}, l);
+            auto who = [&](f32 x, f32 z, f32 r, u32 col) {  // 額の中の顔
+                s.coin(x, z, r, s.m(col, Pat::Plain, .4f), .16f, -.06f);
+                s.coin(x, z, r * .74f, s.m(0xfbe6cc, Pat::Plain, .2f), .10f, -.20f);
+                for (f32 q : {-1.f, 1.f}) s.ell(x + q * r * .28f, -.32f, z + .16f, r * .11f, .05f, r * .14f, k);
+            };
+            who(-.52f, .56f, .36f, 0xf08a4a);
+            who(.52f, .56f, .36f, 0x5aa6f0);
+            for (f32 q : {-1.f, 0.f, 1.f}) who(q * .62f, -.58f, .29f, 0x7acb5a);
         });
         S("trash", [](Sym& s) {
             M a = s.m(0x9aa8b4, Pat::Metal, .5f), d = s.m(0x6a7884, Pat::Metal, .4f);
@@ -2150,16 +2195,17 @@ const std::vector<Def>& defs() {
                 });
         });
         S("aliens", [](Sym& s) {
-            M a = s.m(0xb8c4d0, Pat::Panel, .7f);
-            s.vol([&](vec3 q) {
-                f32 e = std::hypot(q.x, q.y * 1.3f) / .95f;
-                f32 h = .20f * std::sqrt(tmax(0.f, 1 - e * e));
-                return e < 1 && std::fabs(q.z - .30f) < h ? (int)a : -1;
+            M a = s.m(0xb8c4d0, Pat::Panel, .7f), r = s.m(0x7a8aa0, Pat::Metal, .6f), y = s.glow(0xffe07a), b = s.glow(0xb8ffd8);
+            s.vol([&](vec3 q) {  // 平たい皿
+                const f32 x = q.x / .98f, z = (q.z - .16f) / .24f;
+                return x * x + z * z < 1 && std::fabs(q.y) < .26f * std::sqrt(1 - x * x) ? (int)(std::fabs(z) < .28f ? r : a) : -1;
             });
-            s.ell(0, 0, .42f, .42f, .34f, .36f, s.m(0x9af0d0, Pat::Plain, .9f));
+            for (int i = -2; i <= 2; i++) s.ell((f32)i * .32f, -.26f + std::fabs((f32)i) * .04f, .20f, .07f, .06f, .07f, y);
             s.vol([&](vec3 q) {
-                f32 u = (.15f - q.z);
-                return u > 0 && u < 1.0f && std::hypot(q.x, q.y) < .14f + u * .42f && (int)(u * 14) % 2 == 0 ? (int)s.glow(0xb8ffd8) : -1;
+                return q.z > .30f && std::hypot(q.x / .46f, (q.z - .30f) / .50f, q.y / .24f) < 1 ? (int)s.m(0x8af0d8, Pat::Plain, .9f) : -1;
+            });
+            s.plate(-.04f, .04f, [&](f32 x, f32 z) {
+                return z < -.12f && z > -.94f && std::fabs(x) < .20f + (-.12f - z) * .52f && (int)((z + 2) * 9) % 2 ? (int)b : -1;
             });
         });
         S("age", [](Sym& s) {

@@ -23,22 +23,24 @@ from .core import CONF, ROOT, Fail, good, note, run, say, step, work
 from .form import essence
 
 SOURCES = ("tools/artgen/*", "game/art/art_ids.h", "engine/core/base.h")
+TOOL_ONLY = ("main.cpp",)                        # 命令の受付と見本の並べ方。描いた絵は変わらない
+ICON_ONLY = ("icons.cpp",)                       # 画面の部品の絵だけに使う物。ここを直しても、ゲームの絵 (20 分) は描き直さない
 PACKS = {"atlas.gbp": "0", "atlas_hd.gbp": "1"}
 ASTC = {"a": 6, "b": 5, "ground": 5, "quality": 60}
 SHEETS = {
     "house": "家 [種族 0-7] [変種 0-2]", "level": "家を段階で [Lv 1-12]", "civic": "公共施設 [種族] [段階 0-3]", "hall": "政庁 [種族] [段階]", "wonder": "世界遺産 [番号]",
     "tree": "木 [種類] [変種]", "prop": "自然物と小物 [番号]", "crop": "作物", "vehicle": "乗り物 [番号] [向き 0-4]", "beast": "生き物 [番号] [コマ 0-5]",
     "body": "人の体と服 [種族] [向き 0-2]", "anim": "人の動き [種族] [服]", "hair": "髪 [種族] [向き]", "hat": "帽子 [種族] [向き]", "held": "持ち物 [-1] [向き]", "back": "背負い物",
-    "ground": "地面 [番号]", "unit": "組み立てた人 [種族] [横の数]", "icons": "画面の部品の絵 [大きさ]",
+    "ground": "地面 [番号]", "unit": "組み立てた人 [種族] [横の数]", "icons": "画面の部品の絵 [大きさ] [名前の一部,…]",
 }
 
 
-def stamp(*extra) -> str:
+def stamp(*extra, icons: bool = False) -> str:
     """絵の元になるファイル全部の指紋。改行・空白・コメントだけを変えても、変わらない"""
     h = hashlib.sha256(json.dumps(extra, sort_keys=True).encode())
     for pat in SOURCES:
         for f in sorted(ROOT.glob(pat)):
-            if f.is_file():
+            if f.is_file() and f.name not in TOOL_ONLY and (icons or f.name not in ICON_ONLY):
                 h.update(f.name.encode())
                 h.update(essence(f.read_text(encoding="utf-8")).encode())
     return h.hexdigest()[:20]
@@ -60,10 +62,11 @@ def engine() -> Path:
 
 def make(only: set[str] | None = None, force: bool = False) -> list[str]:
     """古くなった絵だけを描き直す。描いた物の名前を返す"""
-    done, want, exe = [], stamp(), None
+    done, exe = [], None
     raw, phone = work("art/raw", make=True), work("art/phone", make=True)
     jobs = [("icons.gbi", work("art") / "icons.gbi", ["icons"], [])] + [(n, raw / n, ["pack"], [k]) for n, k in PACKS.items()]
     for name, f, head, tail in jobs:
+        want = stamp(icons=name == "icons.gbi")
         if (only and name not in only) or (fresh(f, want) and not force):
             continue
         exe = exe or engine()
@@ -92,8 +95,7 @@ def make(only: set[str] | None = None, force: bool = False) -> list[str]:
 
 
 def stale() -> list[str]:
-    want = stamp()
-    out = [n for n, f in (("icons.gbi", work("art/icons.gbi")), *((n, work("art/raw") / n) for n in PACKS)) if not fresh(f, want)]
+    out = [n for n, f in (("icons.gbi", work("art/icons.gbi")), *((n, work("art/raw") / n) for n in PACKS)) if not fresh(f, stamp(icons=n == "icons.gbi"))]
     return out + ["phone/" + n for n in PACKS if not fresh(work("art/phone") / n, stamp(ASTC))]
 
 
@@ -116,7 +118,7 @@ def assets(kind: str = "raw") -> Path:
 def cmd_art(args) -> int:
     t = time.time()
     if args.key:
-        say(stamp(ASTC))
+        say(stamp(ASTC, icons=True))
         return 0
     if args.check:
         old = stale()
@@ -183,7 +185,7 @@ def add(sub):
     p.set_defaults(run=cmd_art)
     p = sub.add_parser("sheet", help="絵の見本を 1 枚に並べる", description="絵のエンジンから直接描いて、一覧にします。\n\n" + "\n".join(f"  {k:8} {v}" for k, v in SHEETS.items()), formatter_class=core.Doc)
     p.add_argument("kind", choices=list(SHEETS), metavar="種類")
-    p.add_argument("pick", nargs="*", type=int, help="しぼりこむ番号 (-1 は全部)")
+    p.add_argument("pick", nargs="*", help="しぼりこむ番号 (-1 は全部)。icons は 大きさ と 名前の一部")
     p.add_argument("--hd", action="store_true", help="超高画質の絵")
     p.add_argument("-o", "--out", help="書き出す場所")
     p.set_defaults(run=cmd_sheet)

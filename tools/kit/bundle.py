@@ -1,6 +1,6 @@
 """道具箱を、1 つの zip にまとめる。別のパソコンや、別のゲームに持って行くときに使う。
 
-入る物: 道具 (tools)・説明書 (docs/tools)・道具が使うエンジンの部分 (engine・shaders の仕組み)・検証用プログラム・約束の文。
+入る物: 道具 (tools)・説明書 (docs/tools)・道具が使うエンジンの部分 (engine)・検証用プログラム・自動試験の手順・約束の文。
 入らない物: Google の部品・仮想スマホの中身・署名の鍵・作った絵や世界・個人の情報。
 """
 from __future__ import annotations
@@ -13,7 +13,8 @@ from pathlib import Path
 from . import VERSION, core
 from .core import ROOT, Fail, find, good, human
 
-TOOLBOX = ("tools/", "docs/tools/", "engine/", "platform/headless/", "CLAUDE.md", "CMakeLists.txt", ".gitignore", "third_party/")
+TOOLBOX = ("tools/", "docs/tools/", "engine/", "platform/headless/", "third_party/", ".claude/skills/", ".github/workflows/", "CLAUDE.md", "CMakeLists.txt", ".clang-format", ".gitignore",
+           "game/render/ui_draw.")                             # 文字の形を作る所。gbox font が使う
 NEVER = (".jks", ".keystore", ".pass", ".apk", ".pyc", ".idsig")
 
 

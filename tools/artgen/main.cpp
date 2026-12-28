@@ -305,14 +305,26 @@ int avgTable(const char* out, JobSystem& js) {
     return 0;
 }
 
-int iconSheet(const char* out, int size, JobSystem& js) {
-    int n = iconCount(), cols = 24, rows = (n + cols - 1) / cols;
+int iconSheet(const char* out, int size, const char* names, JobSystem& js) {  // names: 名前の一部を , で区切った物。空なら全部
+    std::vector<int> pick;
+    for (int i = 0; i < iconCount(); i++) {
+        bool hit = !*names;
+        for (const char* p = names; *p && !hit;) {
+            const char* q = p;
+            while (*q && *q != ',') q++;
+            hit = q > p && std::string_view(iconName(i)).contains(std::string_view(p, (size_t)(q - p)));
+            p = *q ? q + 1 : q;
+        }
+        if (hit) pick.push_back(i);
+    }
+    if (pick.empty()) fatal("その名前の絵はありません: %s", names);
+    const int n = (int)pick.size(), cols = tmin(n, *names ? 12 : 24), rows = (n + cols - 1) / cols;
     Img o;
     o.init(cols * (size + 4), rows * (size + 4), 0xff4a3c34u);
     js.parallelFor(n, 1, [&](int s, int e, int) {
         std::vector<u32> im;
         for (int i = s; i < e; i++) {
-            renderIconById(i, size, im);
+            renderIconById(pick[(size_t)i], size, im);
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++) {
                     u32 c = im[(size_t)(y * size + x)];
@@ -603,7 +615,7 @@ int main(int argc, char** argv) {
     if (cmd == "unit") return unitSheet(argc, argv, js);
     if (cmd == "avg") return avgTable(argv[2], js);
     if (cmd == "appicon") return appIcon(argv[2], js);
-    if (cmd == "iconsheet") return iconSheet(argv[2], argc > 3 ? atoi(argv[3]) : 72, js);
+    if (cmd == "iconsheet") return iconSheet(argv[2], argc > 3 ? atoi(argv[3]) : 72, argc > 4 ? argv[4] : "", js);
 #ifndef ARTGEN_STUB
     if (cmd == "pack") return packAtlas(argv[2], argc > 3 && atoi(argv[3]), js);
     if (cmd == "icons") return packIcons(argv[2], js);

@@ -8,6 +8,7 @@ tools/gbox test --list                    # 一覧
 ```
 
 それぞれの記録は `build/run/test/` に残ります。失敗すると、記録の最後の数行がその場に出ます。
+`△ とばしました` は、この機械に部品がなくて試せなかった印です (不合格ではありませんが、確かめたことにもなりません)。
 
 | 名前 | 何を確かめるか | どんな失敗が見つかるか |
 |---|---|---|
@@ -39,7 +40,7 @@ tools/gbox test --list                    # 一覧
 ## 組み立ての種類
 
 ```sh
-tools/gbox build [host|check|tsan|arm64|x86_64] [-- 目標]
+tools/gbox build [host|check|tsan|arm64|x86_64] [--target 目標]
 ```
 
 | 種類 | 使いどころ |

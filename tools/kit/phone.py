@@ -233,7 +233,8 @@ class Phone:
         """アプリの記録。everything=True なら、Android 全体の分も"""
         tags = "" if everything else "-s " + " ".join(f"{t}:V" for t in (*APP["log_tags"], "AndroidRuntime", "DEBUG", "libc"))
         since = f"-T '{self.since}'" if self.since and not lines else ""
-        return self.sh(f"logcat -d -v time {f'-t {lines}' if lines else since} {tags}", timeout=120)
+        text = self.sh(f"logcat -d -v time {f'-t {lines}' if lines else since} {tags}", timeout=120)
+        return "\n".join(l for l in text.splitlines() if "Access denied finding property" not in l)     # 描画部品が、ない設定を探しているだけ
 
     def begin(self):
         """これからの記録だけを見るための印をつける"""

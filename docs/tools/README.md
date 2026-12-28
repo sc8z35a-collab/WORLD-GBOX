@@ -80,14 +80,14 @@ tools/gbox apk                            # out/WorldGBOX-<版>.apk
 
 1. `tools/gbox bundle` で zip を作り、新しいリポジトリに広げる。
 2. `tools/project.toml` を書きかえる。アプリの名前、パッケージ名、検証用プログラムの名前、Android の版、入れる素材。
-3. `platform/headless/play.cpp` を手本に、自分のゲームを台本で動かすプログラムを用意する。約束は次の 4 つだけです。
+3. `platform/headless/apptest.cpp` (台本でアプリを動かす所) と `play.cpp` (入口) を手本に、自分のゲームを台本で動かすプログラムを用意する。約束は次の 4 つだけです。
    - `--app --do="台本" --dir=置き場 --out=写真の置き場 --size=幅x高さ --dp=数` を受け取る
    - 台本の `shot 名前` で PNG を書く
    - おかしければ、終わりの番号を 0 以外にする
    - 環境変数 `GBOX_ASSETS` と `GBOX_DATA` から素材を読む
 4. `tools/kit/test.py` の試験を、自分のゲームに合わせて入れかえる。仕組みはそのまま使えます。
 
-そのまま使えるのは `setup` `build` `apk` `key` `phone` `tile` `compare` `spec` `prof` `where` `read` `bundle`。
+そのまま使えるのは `setup` `build` `format` `font` `apk` `key` `phone` `tile` `compare` `spec` `prof` `where` `read` `bundle`。
 ゲームに合わせて直すのは `art` (絵の番号) `sound` (曲の種類) `app` `shot` `sim` (検証用プログラム) `test` です。
 
 ## 道具を足すとき

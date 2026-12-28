@@ -10,6 +10,7 @@ tools/gbox art --check                    # 古い絵がないか
 tools/gbox sheet house 0                  # 見本: ヒューマの家を全部並べる
 tools/gbox sheet beast 27 0 --hd          # 見本: カメを超高画質で
 tools/gbox sheet unit 3                   # 見本: オルガの人を、服と髪と帽子を組み合わせて
+tools/gbox sheet icons 160 bell,moon      # 見本: 画面の部品の絵を、名前でしぼって大きく
 tools/gbox colors                         # 遠くから見た色の表を作り直す
 tools/gbox appicon                        # アプリのアイコン
 ```

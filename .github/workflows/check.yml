@@ -30,11 +30,17 @@ jobs:
       - id: key
         run: echo "key=art-$(tools/gbox art --key)" >> "$GITHUB_OUTPUT"
       - id: have
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: build/art
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
+      - if: steps.have.outputs.cache-hit != 'true'       # 前に描いた絵を広げて、古くなった物だけを描き直す
+        uses: actions/cache@v5
+        with:
+          path: build/art
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: art-
       - if: steps.have.outputs.cache-hit != 'true'
         run: tools/gbox setup host art
       - if: steps.have.outputs.cache-hit != 'true'
