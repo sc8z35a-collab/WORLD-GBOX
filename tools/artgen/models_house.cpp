@@ -2,6 +2,7 @@
 #include "tools/artgen/parts.h"
 
 namespace gb::vox {
+using art::HOUSE_VARIANTS;
 
 void skyTower(Kit& k, int var);
 void skyGarden(Kit& k, int var);
@@ -9,7 +10,7 @@ void futureMansion(Kit& k, int var);
 void celestial(Kit& k, int var);
 
 // ---------------------------------------------------------------- Lv1 天幕
-static void tentBody(Kit& k, f32 sx, f32 cy, f32 s) {
+void tentBody(Kit& k, f32 sx, f32 cy, f32 s) {
     Grid& g = k.g;
     auto X = [&](f32 v) { return sx + v * s; };
     auto Y = [&](f32 v) { return cy + v * s; };
@@ -362,14 +363,14 @@ void mainRoof(Kit& k, f32 x0, f32 y0, f32 x1, f32 y1, f32 z, f32 h, bool gableFr
     }
 }
 
-static void corbels(Kit& k, f32 x0, f32 x1, f32 y, f32 z, int n) {  // せり出しを支える持ち送り
+void corbels(Kit& k, f32 x0, f32 x1, f32 y, f32 z, int n) {  // せり出しを支える持ち送り
     for (int i = 0; i < n; i++) {
         f32 x = lerp(x0, x1, ((f32)i + .5f) / (f32)n);
         k.g.box(x - .05f, y - .10f, z - .12f, x + .05f, y + .02f, z, k.woodD);
         k.g.box(x - .05f, y - .04f, z - .22f, x + .05f, y + .02f, z - .12f, k.woodD);
     }
 }
-static M lowWallMat(Kit& k) { return k.race == 2 ? k.stone : (k.race == 7 ? k.brick : (k.race == 4 || k.race == 6 ? k.plaster : k.wood)); }
+M lowWallMat(Kit& k) { return k.race == 2 ? k.stone : (k.race == 7 ? k.brick : (k.race == 4 || k.race == 6 ? k.plaster : k.wood)); }
 
 // ---------------------------------------------------------------- Lv3 木組み
 static void cottage(Kit& k, int var) {
@@ -814,6 +815,7 @@ static void mansion(Kit& k, int var) {
 
 void house(Kit& k, int lv, int var) {
     k.g.depthY = .8f;
+    if (var == HOUSE_VARIANTS) return richHouse(k, lv);  // D 型: 裕福な家
     switch (lv) {
         case 1: tent(k, var); break;
         case 2: hut(k, var); break;

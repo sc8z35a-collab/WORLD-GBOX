@@ -50,6 +50,7 @@ RenderOpts spriteOpts(int sprite, bool hd);
 f32 spriteR(int sprite, bool hd);  // ボクセルの細かさ
 
 void house(Kit& k, int lv, int var);
+void richHouse(Kit& k, int lv);  // D 型 (裕福な家)
 void civic(Kit& k, art::Civic c, int tier);
 void wonder(Kit& k, art::Wonder w);
 void tree(Grid& g, art::Tree t, int var);

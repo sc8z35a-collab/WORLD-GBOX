@@ -415,4 +415,118 @@ void celestial(Kit& k, int var) {
     g.beam({0, cy, h - .3f}, {0, cy, h + 1.0f}, .05f, k.neonW, .03f);
 }
 
+// ================================================================ D 型 (裕福な家)
+static void halo(Kit& k, f32 cx, f32 cy, f32 z, f32 r, f32 th) {  // 金と光の輪
+    k.g.torus(cx, cy, z, r, th, k.gold);
+    k.g.torus(cx, cy, z + th * 1.15f, r, th * .42f, k.neonW);
+}
+void richSky(Kit& k, int lv) {
+    Grid& g = k.g;
+    const f32 cy = 2.05f;
+    M gl = k.glassWall(), sh = k.shellM();
+    if (lv == 9) {  // 金の斜め格子の塔。空中庭園のロビーが 2 つ
+        podium(k, 0);
+        const f32 zs[4] = {.9f, 4.6f, 8.0f, 11.0f}, rs[4] = {1.50f, 1.30f, 1.06f, .70f};
+        for (int i = 0; i < 3; i++) {
+            const f32 a = zs[i] + (i ? .55f : 0.f), b = zs[i + 1];
+            shaft(k, 0, cy, a, b, [&](f32 t) { return lerp(rs[i], rs[i + 1] + .08f, t); }, 0, 0, gl);
+            ribs(k, 0, cy, a, b, rs[i] + .03f, rs[i + 1] + .11f, 0, .80f, 6, .050f, k.gold);
+            ribs(k, 0, cy, a, b, rs[i] + .03f, rs[i + 1] + .11f, 0, -.80f, 6, .050f, k.gold);
+            if (i < 2) {  // 庭のロビー
+                shaft(k, 0, cy, b, b + .55f, [&](f32) { return rs[i + 1] * .72f; }, 0, 0, k.winLit);
+                slab(k, 0, cy, b - .06f, b + .08f, rs[i + 1] + .26f, 0, k.white);
+                slab(k, 0, cy, b - .02f, b + .03f, rs[i + 1] + .30f, 0, k.gold, .06f);
+                greens(k, 0, cy, b + .08f, rs[i + 1] + .24f, 0, 11, i + 3);
+                slab(k, 0, cy, b + .50f, b + .62f, rs[i + 1] + .12f, 0, k.white);
+            }
+        }
+        falls(k, .55f, cy - 1.36f, 1.0f, 4.6f, .24f);
+        halo(k, 0, cy, 11.1f, .86f, .07f);
+        topper(k, 0, cy, 11.05f, 1.05f, 2.3f);
+        g.box(-1.0f, .30f, .98f, 1.0f, .36f, 1.10f, k.gold);
+    } else if (lv == 10) {  // らせんに重なる丸い庭の宮殿
+        podium(k, 1);
+        shaft(k, 0, cy, .8f, 12.6f, [&](f32 t) { return lerp(.58f, .34f, t); }, 0, 1.2f, gl);
+        ribs(k, 0, cy, .8f, 12.6f, .62f, .38f, 0, 1.2f, 5, .05f, k.gold);
+        for (int i = 0; i < 8; i++) {
+            const f32 a = (f32)i * 1.05f - PI * .5f, z = 1.75f + (f32)i * 1.32f, r = lerp(1.12f, .70f, (f32)i / 7.f), x = std::cos(a) * .74f, y = cy + std::sin(a) * .56f;
+            g.fill({x - r, y - r, z - .42f}, {x + r, y + r, z}, [&](vec3 p) {  // 花の器のような、下がすぼむ床
+                const f32 t = (z - p.z) / .42f;
+                return std::hypot(p.x - x, p.y - y) < r * (1 - .62f * t * t) ? (int)sh : -1;
+            });
+            g.torus(x, y, z - .02f, r, .055f, k.gold);
+            g.cyl(x, y + .10f, z, z + .50f, r * .52f, k.glass);
+            g.cyl(x, y + .10f, z + .48f, z + .58f, r * .66f, k.white);
+            for (int j = 0; j < 6; j++) {
+                const f32 b = PI + ((f32)j + .5f) / 6.f * PI, q = r * .80f;
+                g.leaves(x + std::cos(b) * q, y + std::sin(b) * q, z + .14f, .17f, .16f, k.green, j % 3 == 1 ? k.flower(i & 1) : k.greenB);
+            }
+            if (i % 3 == 1) falls(k, x + r * .30f, y - r * .92f, z - 1.25f, z - .02f, .18f);
+        }
+        halo(k, 0, cy, 12.6f, .74f, .07f);
+        topper(k, 0, cy, 12.6f, .85f, 1.8f);
+    } else if (lv == 11) {  // 真珠の部屋が枝のように付く塔
+        slab(k, 0, cy, 0, .36f, 1.88f, 0, sh);
+        slab(k, 0, cy, .32f, .42f, 1.92f, 0, k.gold, .10f);
+        greens(k, 0, cy, .36f, 1.80f, 0, 12, 21, .9f);
+        g.fill({-.34f, .06f, 0}, {.34f, .40f, .70f}, [&](vec3 p) { return sq(p.x / .34f) + sq(p.z / .70f) < 1 ? (int)k.neonW : -1; });
+        shaft(k, 0, cy, .36f, 12.4f, [&](f32 t) { return lerp(.66f, .30f, t); }, 0, 2.0f, sh);
+        ribs(k, 0, cy, .36f, 12.4f, .70f, .34f, 0, 2.0f, 4, .055f, k.neon);
+        for (int i = 0; i < 11; i++) {
+            const f32 a = (f32)i * 2.4f + .5f, z = 1.75f + (f32)i * .93f, r = lerp(.62f, .40f, (f32)i / 10.f), d = lerp(1.12f, .72f, (f32)i / 10.f);
+            const vec3 c{std::cos(a) * d, cy + std::sin(a) * d * .85f, z};
+            g.beam({0, cy, z - .35f}, {c.x, c.y, z - .1f}, .11f, k.gold, .07f);
+            g.fill({c.x - r, c.y - r, c.z - r}, {c.x + r, c.y + r, c.z + r}, [&](vec3 p) {
+                const vec3 q = p - c;
+                if (dot(q, q) > r * r) return -1;
+                return std::fabs(q.z) < r * .34f ? (int)gl : (int)(q.z > 0 && std::fabs(std::fmod(std::atan2(q.y, q.x) + TAU, TAU / 6) - TAU / 12) < .07f ? k.gold : sh);
+            });
+            g.torus(c.x, c.y, c.z + r * .34f, r * .96f, .045f, k.gold);
+            if (i % 3 == 0) g.leaves(c.x, c.y - r * .2f, c.z + r * 1.05f, .22f, .16f, k.green, k.flower(i & 1));
+        }
+        halo(k, 0, cy, 12.2f, 1.02f, .07f);
+        halo(k, 0, cy, 12.7f, .70f, .06f);
+        topper(k, 0, cy, 12.4f, .9f, 1.5f);
+    } else {  // Lv12: 天球の宮殿。大きな水晶の庭を、金の輪が囲む
+        M cr = k.crystalM();
+        slab(k, 0, cy, 0, .30f, 1.92f, 0, sh);
+        slab(k, 0, cy, .27f, .38f, 1.95f, 0, k.gold, .10f);
+        greens(k, 0, cy, .30f, 1.82f, 0, 12, 31, .85f);
+        for (int i = 0; i < 6; i++) {  // すそから立ち上がる金の柱
+            const f32 a = PI * 1.5f + ((f32)i - 2.5f) * TAU / 6;
+            vec3 p{std::cos(a) * 1.55f, cy + std::sin(a) * 1.45f, .3f};
+            for (int j = 1; j <= 12; j++) {
+                const f32 t = (f32)j / 12.f, r = lerp(1.55f, .34f, std::pow(t, .55f));
+                const vec3 q{std::cos(a + t * .9f) * r, cy + std::sin(a + t * .9f) * r * .94f, .3f + t * 6.4f};
+                g.beam(p, q, lerp(.16f, .08f, t), i & 1 ? k.gold : sh);
+                p = q;
+            }
+        }
+        shaft(k, 0, cy, .3f, 6.9f, [&](f32 t) { return lerp(.62f, .36f, t); }, 0, 2.2f, cr);
+        const f32 sz = 8.9f, R = 1.72f;  // 水晶の玉と、中の庭
+        g.fill({-R, cy - R, sz - R}, {R, cy + R, sz + R}, [&](vec3 p) {
+            const f32 d = std::sqrt(sq(p.x) + sq(p.y - cy) + sq(p.z - sz));
+            if (d > R) return -1;
+            if (p.z < sz - .55f) return (int)(p.z < sz - .72f ? sh : k.white);  // 下の器
+            const f32 a = std::atan2(p.y - cy, p.x) * 12 / TAU;
+            const bool bar = std::fabs(fract(a) - .5f) > .45f;
+            return d > R - .10f && (bar || p.z < sz - .46f) ? (int)(bar ? k.gold : k.white) : -1;
+        });
+        g.cyl(0, cy, sz - .56f, sz - .44f, R * .92f, k.green);
+        g.cyl(0, cy + .2f, sz - .45f, sz + .55f, .42f, gl, .34f);
+        g.dome(0, cy + .2f, sz + .52f, .46f, .46f, .50f, k.gold);
+        for (int i = 0; i < 7; i++) {
+            const f32 a = PI + (f32)i / 6.f * PI;
+            g.leaves(std::cos(a) * 1.18f, cy + std::sin(a) * 1.10f, sz - .22f, .26f, i & 1 ? .34f : .22f, k.green, i % 3 == 0 ? k.flower(i & 1) : k.greenB);
+        }
+        falls(k, 0, cy - 1.50f, sz - 2.9f, sz - .55f, .30f);
+        halo(k, 0, cy, sz - .60f, 1.98f, .08f);
+        halo(k, 0, cy, sz + 1.10f, 1.66f, .06f);
+        halo(k, 0, cy, 4.4f, 1.24f, .07f);
+        shaft(k, 0, cy, sz + 1.55f, 13.6f, [&](f32 t) { return lerp(.40f, .05f, t); }, 0, 2.0f, cr);
+        topper(k, 0, cy, 13.4f, .42f, 0);
+        g.beam({0, cy, 13.4f}, {0, cy, 15.0f}, .05f, k.neonW, .02f);
+    }
+}
+
 }  // namespace gb::vox
