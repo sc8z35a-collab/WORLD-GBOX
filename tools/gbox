@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""World GBOX の道具箱の入口。ここから全部の道具を呼ぶ。
+
+    tools/gbox                 何ができるかの一覧
+    tools/gbox <道具> --help   その道具の使い方
+    tools/gbox doctor          足りない物がないかを調べる
+
+説明書は docs/tools/README.md 。Python 3.11 以上があれば、これだけで動き始める。
+"""
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit("Python 3.11 以上が要ります (今は %d.%d)" % sys.version_info[:2])
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from kit.cli import main  # noqa: E402
+
+sys.exit(main())

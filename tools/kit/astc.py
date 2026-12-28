@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """アトラス (.gbp, RGBA8) を端末用の ASTC パックへ変換する。
 
-使い方: pack_astc.py 入力.gbp 出力.gbp [--a 6] [--b 5] [--ground 5] [--quality 60] [--jobs 4]
+使い方 (ふつうは tools/gbox art が呼ぶ): astc.py 入力.gbp 出力.gbp [--a 6] [--b 5] [--ground 5] [--quality 60] [--jobs 4]
   --a / --b / --ground : ASTC ブロックの辺 (4, 5, 6, 8)
 """
 import argparse
